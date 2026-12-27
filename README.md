@@ -132,20 +132,20 @@ open public/index.html
 ---
 
 ### Custom Time Slices
-By default, the dashboard is built from four time slices: `1d` (last business day), `7d` (last week), `30d` (last 30 days), and `ytd` (year-to-date). Use `--slices` to select a subset:
+By default, the dashboard is built from three time slices: `7d` (last week), `30d` (last 30 days), and `ytd` (year-to-date). Use `--slices` to select a subset:
 
 ```bash
 # Year-to-date only
 python main.py --slices ytd
 
-# Last business day and last week
-python main.py --slices 1d,7d
+# Last week and last 30 days
+python main.py --slices 7d,30d
 
 # Custom combination
 python main.py --slices 30d,ytd
 ```
 
-Valid slice keys: `1d`, `7d`, `30d`, `ytd`. Unknown keys are skipped with a warning. Each slice is fetched (or loaded from its own local cache) separately, so requesting more slices results in more Flex Web Service requests.
+Valid slice keys: `7d`, `30d`, `ytd`. Unknown keys are skipped with a warning. Each slice is fetched (or loaded from its own local cache) separately, so requesting more slices results in more Flex Web Service requests.
 
 ---
 
@@ -169,7 +169,7 @@ python main.py --output preview.html
 #### CLI Options Reference
 | Argument | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--slices` | `string` | `1d,7d,30d,ytd` | Comma-separated time slices to generate. Valid keys: `1d`, `7d`, `30d`, `ytd`; unknown keys are skipped. |
+| `--slices` | `string` | `7d,30d,ytd` | Comma-separated time slices to generate. Valid keys: `7d`, `30d`, `ytd`; unknown keys are skipped. |
 | `--sample-rate` | `float` | `None` (`0.3` if flag passed without value) | Fraction of portfolio to randomly sample (between `0.0` and `1.0`). |
 | `--seed` | `int` | `None` | Random seed for reproducible sampling (`None` produces fresh randomness each run). |
 | `--output` | `string` | `public/index.html` | File path for the generated HTML dashboard. |

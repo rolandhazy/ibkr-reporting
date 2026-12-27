@@ -4,13 +4,13 @@
 
 IBKR Reporting is a Python pipeline that fetches Interactive Brokers (IBKR) Flex statements, parses and groups portfolio performance by ticker and investment theme, and generates a static interactive HTML dashboard.
 
-The pipeline supports multiple reporting periods (`1D`, `7D`, `30D`, and `YTD`), maps assets to configurable-in-code themes, and can produce deterministic or randomized portfolio samples for development previews. The generated dashboard is client-side HTML, CSS, and vanilla JavaScript, with Plotly for visualizations. It provides theme and ticker views, search and filtering controls, KPI summaries, table/graph modes, and light/dark display modes.
+The pipeline supports multiple reporting periods (`7D`, `30D`, and `YTD`), maps assets to configurable-in-code themes, and can produce deterministic or randomized portfolio samples for development previews. The generated dashboard is client-side HTML, CSS, and vanilla JavaScript, with Plotly for visualizations. It provides theme and ticker views, search and filtering controls, KPI summaries, table/graph modes, and light/dark display modes.
 
 The dashboard’s core filtering and selection logic is centralized in a shared data-selection pipeline. Its current behavior and status are summarized below; `todo.md` is the authoritative source for dashboard task groupings and completion status.
 
 ## 2. Architecture & Data Flow
 
-1. **Fetch and cache (`flex_client.py`)**: Resolves requested time slices (`1d`, `7d`, `30d`, `ytd`) and fetches Flex statements. Outside CI, it can read and write local XML caches. Failed slices are omitted rather than being silently replaced with stale data from another period.
+1. **Fetch and cache (`flex_client.py`)**: Resolves requested time slices (`7d`, `30d`, `ytd`) and fetches Flex statements. Outside CI, it can read and write local XML caches. Failed slices are omitted rather than being silently replaced with stale data from another period.
 2. **Parse and map (`parser.py`, `theme_map.py`)**: Parses Flex statement metadata and performance summaries, with a fallback to trade and open-position records. It removes broker `Total` rows, maps underlying symbols to themes, and can apply portfolio sampling.
 3. **Aggregate and render (`report_generator.py`)**: Groups ticker summaries by time slice and theme, prepares PnL and active-status fields, embeds the data into an HTML/CSS/JavaScript template, and writes the static dashboard to `public/index.html`.
 4. **Deploy (`.github/workflows/`, `wrangler.jsonc`)**:
