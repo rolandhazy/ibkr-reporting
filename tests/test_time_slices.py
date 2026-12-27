@@ -1,10 +1,12 @@
-"""Offline unit tests for supported time slices and CLI defaults."""
+"""Offline unit tests for supported time slices, CLI defaults, and token redaction."""
 
 import json
 import re
 
-import flex_client
-import main as cli_main
+import requests
+
+from ibkr_reporting import cli as cli_main
+from ibkr_reporting import flex_client
 
 SAMPLE_FLEX_XML = """<FlexQueryResponse>
   <FlexStatements>
@@ -65,3 +67,27 @@ def test_cli_default_slices_exclude_1d(monkeypatch, tmp_path):
     payload = json.loads(match.group(1))
     assert list(payload.keys()) == ["7d", "30d", "ytd"]
     assert "1d" not in payload
+
+
+def test_http_errors_redact_flex_token(monkeypatch):
+    secret_token = "SUPER_SECRET_TOKEN_12345"
+
+    class FakeResponse:
+        status_code = 403
+        text = "Forbidden"
+
+        def raise_for_status(self):
+            raise requests.exceptions.HTTPError(
+                f"403 Client Error: Forbidden for url: https://example.com/SendRequest?t={secret_token}&q=999&v=3",
+                response=self,
+            )
+
+    monkeypatch.setattr(flex_client.requests, "get", lambda *a, **kw: FakeResponse())
+
+    try:
+        flex_client.fetch_flex_report(token=secret_token, query_id="999")
+    except requests.exceptions.HTTPError as exc:
+        assert secret_token not in str(exc)
+        assert "t=***" in str(exc)
+    else:
+        raise AssertionError("Expected HTTPError to be raised")

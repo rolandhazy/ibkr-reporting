@@ -1,6 +1,7 @@
 """IBKR Flex Web Service client and local file caching."""
 
 import os
+import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
@@ -42,6 +43,11 @@ TIME_SLICE_CONFIG = {
 }
 
 
+def _redact_url_tokens(text: object) -> str:
+    """Mask Flex Web Service token query parameters in log and error messages."""
+    return re.sub(r"([?&]t=)[^&\s'\"]+", r"\1***", str(text))
+
+
 def get_last_business_day(ref_date: datetime | None = None) -> str:
     """Return YYYYMMDD string for the last completed business day."""
     d = (ref_date or datetime.now()) - timedelta(days=1)
@@ -62,17 +68,22 @@ def _send_request_with_retry(url: str, headers: dict) -> requests.Response:
                 )
                 time.sleep(wait_time)
                 continue
-            res.raise_for_status()
+            try:
+                res.raise_for_status()
+            except requests.exceptions.HTTPError as e:
+                raise requests.exceptions.HTTPError(
+                    _redact_url_tokens(e), response=e.response
+                ) from None
             return res
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             if attempt < MAX_SEND_RETRIES:
                 wait_time = 2.0 * attempt
                 print(
-                    f"Network error ({e}). Retrying initial request ({attempt}/{MAX_SEND_RETRIES}) in {wait_time}s..."
+                    f"Network error ({_redact_url_tokens(e)}). Retrying initial request ({attempt}/{MAX_SEND_RETRIES}) in {wait_time}s..."
                 )
                 time.sleep(wait_time)
             else:
-                raise
+                raise type(e)(_redact_url_tokens(e)) from None
     raise RuntimeError("Failed to send Flex request after multiple retries.")
 
 
@@ -141,7 +152,7 @@ def fetch_flex_report(
             )
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             print(
-                f"Network error on polling attempt {attempt}/{MAX_POLL_ATTEMPTS}: {e}. Retrying..."
+                f"Network error on polling attempt {attempt}/{MAX_POLL_ATTEMPTS}: {_redact_url_tokens(e)}. Retrying..."
             )
             continue
 
@@ -214,7 +225,7 @@ def get_flex_report(
         # If fetch fails but we have an existing cache file (even expired), use it as fallback
         if not is_ci and os.path.exists(cache_file):
             print(
-                f"Warning: Fetch failed ({e}). Falling back to existing cache {cache_file}..."
+                f"Warning: Fetch failed ({_redact_url_tokens(e)}). Falling back to existing cache {cache_file}..."
             )
             with open(cache_file, "r", encoding="utf-8") as f:
                 return f.read()
@@ -280,7 +291,7 @@ def get_time_slice_reports(
             # main.py only renders slices that resolved successfully, so the dashboard
             # simply shows no tab for a missing slice.
             print(
-                f"Error fetching slice '{slice_key}': {e}. Omitting this slice from the report."
+                f"Error fetching slice '{slice_key}': {_redact_url_tokens(e)}. Omitting this slice from the report."
             )
 
         # Add brief pause between sequential IBKR requests to avoid rate limits

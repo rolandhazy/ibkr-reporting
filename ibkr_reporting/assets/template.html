@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IBKR Portfolio Performance & Theme Attribution</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        /* __INJECT_STYLES__ */
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header & Action Controls -->
+        <header class="header">
+            <div class="brand-container">
+                <div class="brand">
+                    <h1>IBKR Intelligence</h1>
+                    <span class="badge neutral">EUR</span>
+                </div>
+                <!-- __PERIOD_BADGE__ -->
+            </div>
+
+            <div class="header-right">
+                <div class="header-controls">
+                    <!-- Time Slice Segmented Switcher -->
+                    <!-- __SLICE_SWITCHER__ -->
+
+                    <!-- Global Filter Toggle Switch -->
+                    <label class="filter-toggle" title="Filter dashboard to show only currently open / active positions">
+                        <input type="checkbox" id="active-filter-checkbox">
+                        <span class="filter-toggle-pill">
+                            <span class="filter-dot"></span>
+                            <span>Active</span>
+                            <span class="active-count-tag" id="active-count-tag"><!-- __ACTIVE_ASSETS_COUNT__ --></span>
+                        </span>
+                    </label>
+
+                    <div class="display-controls">
+                        <!-- Light / Dark Mode Toggle Button -->
+                        <button id="theme-toggle-btn" class="header-btn" type="button" title="Toggle Light / Dark mode" aria-label="Toggle theme">
+                            <span id="theme-toggle-icon">☀️</span>
+                            <span id="theme-toggle-label" class="col-hide-mobile">Light</span>
+                        </button>
+
+                        <!-- Segmented View Switcher: Table vs Graph -->
+                        <div class="view-switcher" role="tablist" aria-label="Dashboard display">
+                            <button id="view-btn-table" class="view-btn active" type="button" data-view="table" title="Switch to Table View" aria-label="Switch to Table View">
+                                <span class="view-btn-icon" aria-hidden="true">☷</span>
+                                <span class="view-btn-label">Table</span>
+                            </button>
+                            <button id="view-btn-graph" class="view-btn" type="button" data-view="graph" title="Switch to Graph View" aria-label="Switch to Graph View">
+                                <span class="view-btn-icon" aria-hidden="true">📊</span>
+                                <span class="view-btn-label">Graph</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- KPI Strip -->
+                <div class="kpi-strip">
+                    <div class="kpi-item">
+                        <span class="kpi-label">Net FIFO PnL</span>
+                        <span class="kpi-val" id="kpi-net-pnl">—</span>
+                    </div>
+                    <div class="kpi-item">
+                        <span class="kpi-label">Realized</span>
+                        <span class="kpi-val" id="kpi-realized-pnl">—</span>
+                    </div>
+                    <div class="kpi-item">
+                        <span class="kpi-label">Unrealized</span>
+                        <span class="kpi-val" id="kpi-unrealized-pnl">—</span>
+                    </div>
+                    <div class="kpi-item">
+                        <span class="kpi-label">Holdings</span>
+                        <span class="kpi-val" id="kpi-holdings-count" style="color: var(--color-accent);">—</span>
+                    </div>
+                    <div id="kpi-error" class="kpi-error" role="alert" aria-live="assertive" hidden>
+                        Report data could not be initialized. Please reload the report.
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Unified Single-View Dashboard Container -->
+        <main class="card" id="dashboard-card">
+            <!-- Card Header: Breadcrumbs / Title -->
+            <div class="card-header">
+                <div class="breadcrumb-nav">
+                    <button id="btn-back-to-themes" class="btn-drilldown-back" type="button" style="display: none;" title="Return to Themes overview">
+                        ← Themes
+                    </button>
+                    <div class="breadcrumb-title" id="current-view-title">
+                        <span>Themes</span>
+                    </div>
+                    <button id="show-all-tickers-btn" class="show-all-btn" type="button"
+                        aria-label="Show all tickers across themes">All tickers</button>
+                </div>
+                <div class="ticker-search-box card-search-box">
+                    <input id="ticker-search" type="search" placeholder="Ticker/company/theme; -term excludes" title="Search ticker, description, or theme. Separate terms with spaces or commas; prefix a term with minus to exclude it." enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" role="searchbox" aria-label="Search ticker, description, or theme. Separate terms with spaces or commas; prefix a term with minus to exclude it.">
+                    <button id="search-clear-btn" class="search-clear-btn" type="button" title="Clear search" aria-label="Clear search">✕</button>
+                </div>
+            </div>
+
+            <!-- Toolbar: PnL threshold, sorting & performer highlights -->
+            <div class="toolbar">
+                <div class="toolbar-right">
+                    <div class="pnl-threshold-control" title="Show rows where the absolute value of Net FIFO PnL matches the selected comparison">
+                        <span class="pnl-threshold-label" id="pnl-threshold-label">|Net|</span>
+                        <div class="threshold-mode-group" role="group" aria-labelledby="pnl-threshold-label">
+                            <button id="pnl-threshold-mode-lt" class="threshold-mode-btn" type="button" data-threshold-mode="lt" aria-label="Show rows where absolute Net PnL is less than the amount" aria-pressed="false">&lt;</button>
+                            <button id="pnl-threshold-mode-gt" class="threshold-mode-btn" type="button" data-threshold-mode="gt" aria-label="Show rows where absolute Net PnL is greater than the amount" aria-pressed="false">&gt;</button>
+                        </div>
+                        <input id="pnl-threshold-amount" class="toolbar-number-input" type="number" min="0" step="0.01" inputmode="decimal" value="1000" aria-label="Absolute Net PnL threshold amount in euros (EUR); choose a comparison to enable filtering">
+                    </div>
+
+                    <!-- Global Sort Control (operates across Table and Graph views) -->
+                    <div class="sort-control" title="Sort themes and tickers by metric">
+                        <span class="sort-label">Sort:</span>
+                        <div class="sort-btn-group" role="tablist">
+                            <button id="sort-btn-pnl" class="sort-pill-btn active" type="button" data-sort="pnl" title="Sort by Net FIFO PnL">
+                                <span class="sort-full-label">Net PnL</span><span class="sort-short-label">Net</span> <span id="sort-icon-pnl" class="sort-arrow">▼</span>
+                            </button>
+                            <button id="sort-btn-realized" class="sort-pill-btn" type="button" data-sort="realized" title="Sort by Realized PnL">
+                                <span class="sort-full-label">Realized</span><span class="sort-short-label">Real</span> <span id="sort-icon-realized" class="sort-arrow"></span>
+                            </button>
+                            <button id="sort-btn-unrealized" class="sort-pill-btn" type="button" data-sort="unrealized" title="Sort by Unrealized PnL">
+                                <span class="sort-full-label">Unrealized</span><span class="sort-short-label">Unreal</span> <span id="sort-icon-unrealized" class="sort-arrow"></span>
+                            </button>
+                        </div>
+                        <div class="sort-mobile-control" aria-label="Sort options">
+                            <select id="sort-mobile-select" class="sort-mobile-select" aria-label="Sort metric">
+                                <option value="pnl">Net PnL</option>
+                                <option value="realized">Realized</option>
+                                <option value="unrealized">Unrealized</option>
+                            </select>
+                            <button id="sort-direction-btn" class="sort-direction-btn" type="button" aria-label="Change sort direction; currently descending" title="Reverse sort direction">▼</button>
+                        </div>
+                    </div>
+
+                    <div class="performer-highlights" id="performer-highlights">
+                        <!-- Populated dynamically: Best / Worst -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Viewport 1: Table View -->
+            <div id="table-view-container" class="table-container" role="region" aria-label="Portfolio performance table">
+                <table id="main-table">
+                    <thead id="table-head">
+                        <!-- Rendered dynamically depending on level (Themes vs Tickers) -->
+                    </thead>
+                    <tbody id="table-body">
+                        <!-- Rendered dynamically -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Viewport 2: Graph View -->
+            <div id="graph-view-container" class="chart-view-panel" style="display: none;">
+                <div class="chart-legend">
+                    <div class="chart-click-hint" id="chart-click-hint">
+                        <span>💡 Tip: Tap any theme name or bar to drill down</span>
+                    </div>
+                    <div class="legend-items">
+                        <span class="legend-item"><span class="legend-swatch realized-swatch"></span> Realized</span>
+                        <span class="legend-item"><span class="legend-swatch unrealized-swatch"></span> Unrealized</span>
+                        <span class="legend-item"><span class="legend-diamond">◆</span> Net PnL</span>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <div id="main-chart"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Multi-slice data passed from Python
+        /* __INJECT_BOOTSTRAP_DATA__ */
+
+        /* __INJECT_SELECTOR_JS__ */
+
+        /* __INJECT_APP_JS__ */
+    </script>
+</body>
+</html>

@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 
 import pandas as pd
 
-from theme_map import get_theme_for_symbol
+from .theme_map import get_theme_for_symbol
 
 
 def extract_statement_metadata(xml_data: str) -> dict:

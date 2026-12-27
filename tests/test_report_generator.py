@@ -6,7 +6,7 @@ import re
 import pandas as pd
 import pytest
 
-from report_generator import generate_html_report
+from ibkr_reporting.report_generator import generate_html_report
 
 
 @pytest.fixture
@@ -125,13 +125,13 @@ def test_report_serializes_all_slices_and_uses_requested_default(
         default_slice="ytd",
     )
 
-    html = output.read_text(encoding="utf-8")
-    payload = read_embedded_slices(html)
+    html_text = output.read_text(encoding="utf-8")
+    payload = read_embedded_slices(html_text)
 
     assert set(payload) == {"7d", "ytd"}
     assert payload["7d"]["period"] == "Week period"
     assert payload["ytd"]["period"] == "Year period"
-    assert "let activeTimeSlice = 'ytd';" in html
+    assert 'let activeTimeSlice = "ytd";' in html_text
 
 
 def test_invalid_default_slice_falls_back_to_first_slice(tmp_path, portfolio_df):
@@ -146,8 +146,8 @@ def test_invalid_default_slice_falls_back_to_first_slice(tmp_path, portfolio_df)
         default_slice="missing",
     )
 
-    html = output.read_text(encoding="utf-8")
-    assert "let activeTimeSlice = '7d';" in html
+    html_text = output.read_text(encoding="utf-8")
+    assert 'let activeTimeSlice = "7d";' in html_text
 
 
 def test_empty_dataframe_produces_empty_ticker_payload(tmp_path):
@@ -177,9 +177,50 @@ def test_embedded_json_escapes_script_closing_sequences(tmp_path, portfolio_df):
 
     generate_html_report(unsafe_df, output_path=str(output))
 
-    html = output.read_text(encoding="utf-8")
-    assert "<\\/script><script>alert(1)<\\/script>" in html
-    payload = read_embedded_slices(html)
+    html_text = output.read_text(encoding="utf-8")
+    assert "<\\/script><script>alert(1)<\\/script>" in html_text
+    payload = read_embedded_slices(html_text)
     assert payload["ytd"]["tickers"][0]["Description"] == (
         "</script><script>alert(1)</script>"
     )
+
+
+def test_slice_metadata_and_placeholder_tokens_are_safely_handled(
+    tmp_path, portfolio_df
+):
+    unsafe_df = portfolio_df.iloc[:1].copy()
+    unsafe_df.loc[unsafe_df.index[0], "Description"] = "/* __INJECT_APP_JS__ */"
+    output = tmp_path / "report.html"
+
+    generate_html_report(
+        {
+            "7d": {
+                "label": "<7D>",
+                "title": 'Last "7" days',
+                "period": "2026 <script>",
+                "df": unsafe_df,
+            },
+            "ytd": {
+                "label": "YTD",
+                "title": "Year's PnL",
+                "period": "Period & More",
+                "df": portfolio_df,
+            },
+        },
+        output_path=str(output),
+        default_slice="7d",
+    )
+
+    html_text = output.read_text(encoding="utf-8")
+    assert html_text.count("function bindDashboardEvents()") == 1
+    assert "__INJECT_STYLES__" not in html_text
+    assert "__INJECT_BOOTSTRAP_DATA__" not in html_text
+    assert "__INJECT_SELECTOR_JS__" not in html_text
+    assert "__SLICE_SWITCHER__" not in html_text
+    assert "__PERIOD_BADGE__" not in html_text
+    assert "__ACTIVE_ASSETS_COUNT__" not in html_text
+    assert "&lt;7D&gt;" in html_text
+    assert "Last &quot;7&quot; days" in html_text
+    assert "2026 &lt;script&gt;" in html_text
+    payload = read_embedded_slices(html_text)
+    assert payload["7d"]["tickers"][0]["Description"] == "/* __INJECT_APP_JS__ */"
