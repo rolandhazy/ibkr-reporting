@@ -21,12 +21,6 @@ MAX_POLL_ATTEMPTS = 15
 
 # Standard time slices configuration
 TIME_SLICE_CONFIG = {
-    "1d": {
-        "label": "1D",
-        "title": "Last Business Day",
-        "cache_file": "flex_cache_1d.xml",
-        "max_age_seconds": CACHE_MAX_AGE_SECONDS,
-    },
     "7d": {
         "label": "7D",
         "title": "Last Week",
@@ -240,8 +234,8 @@ def get_flex_report(
 def get_time_slice_reports(
     requested_slices: list[str] | None = None,
 ) -> dict[str, str]:
-    """Fetch or load cached Flex reports for multiple time slices: 1d, 7d, 30d, ytd."""
-    slices_to_fetch = requested_slices or ["1d", "7d", "30d", "ytd"]
+    """Fetch or load cached Flex reports for multiple time slices: 7d, 30d, ytd."""
+    slices_to_fetch = requested_slices or ["7d", "30d", "ytd"]
     now = datetime.now()
     results = {}
 
@@ -257,11 +251,7 @@ def get_time_slice_reports(
         to_date = None
         period_days = None
 
-        if slice_key == "1d":
-            biz_day = get_last_business_day(now)
-            from_date = biz_day
-            to_date = biz_day
-        elif slice_key == "7d":
+        if slice_key == "7d":
             period_days = 7
         elif slice_key == "30d":
             period_days = 30

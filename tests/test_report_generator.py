@@ -105,10 +105,10 @@ def test_report_serializes_all_slices_and_uses_requested_default(
 ):
     output = tmp_path / "report.html"
     slices = {
-        "1d": {
-            "label": "1D",
-            "title": "Last business day",
-            "period": "Day period",
+        "7d": {
+            "label": "7D",
+            "title": "Last week",
+            "period": "Week period",
             "df": portfolio_df.iloc[:1],
         },
         "ytd": {
@@ -128,8 +128,8 @@ def test_report_serializes_all_slices_and_uses_requested_default(
     html = output.read_text(encoding="utf-8")
     payload = read_embedded_slices(html)
 
-    assert set(payload) == {"1d", "ytd"}
-    assert payload["1d"]["period"] == "Day period"
+    assert set(payload) == {"7d", "ytd"}
+    assert payload["7d"]["period"] == "Week period"
     assert payload["ytd"]["period"] == "Year period"
     assert "let activeTimeSlice = 'ytd';" in html
 
@@ -139,7 +139,7 @@ def test_invalid_default_slice_falls_back_to_first_slice(tmp_path, portfolio_df)
 
     generate_html_report(
         {
-            "1d": {"df": portfolio_df.iloc[:1]},
+            "7d": {"df": portfolio_df.iloc[:1]},
             "ytd": {"df": portfolio_df},
         },
         output_path=str(output),
@@ -147,7 +147,7 @@ def test_invalid_default_slice_falls_back_to_first_slice(tmp_path, portfolio_df)
     )
 
     html = output.read_text(encoding="utf-8")
-    assert "let activeTimeSlice = '1d';" in html
+    assert "let activeTimeSlice = '7d';" in html
 
 
 def test_empty_dataframe_produces_empty_ticker_payload(tmp_path):

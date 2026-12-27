@@ -14,8 +14,8 @@ def main(argv: list[str] | None = None, sample_rate: float | None = None) -> int
     arg_parser.add_argument(
         "--slices",
         type=str,
-        default="1d,7d,30d,ytd",
-        help="Comma-separated time slices to generate (default: '1d,7d,30d,ytd').",
+        default="7d,30d,ytd",
+        help="Comma-separated time slices to generate (default: '7d,30d,ytd').",
     )
     arg_parser.add_argument(
         "--sample-rate",
