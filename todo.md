@@ -25,22 +25,22 @@
 ### KPIs and summary layout
 - [X] Remove the redundant Net PnL and ticker-count badges beside the theme/view title.
 
-## Remaining
+## Completed Remaining Items (Phase 3)
 
 ### Table usability
 
-- [ ] On table view, show the full ticker or theme name on hover (for truncated content).
+- [x] On table view, show the full ticker or theme name on hover (for truncated content).
 
 ### KPIs and summary layout
 
-- [ ] Verify that the top KPI summaries update correctly during theme drilldown and all-tickers view.
-- [ ] Make the top-level summary stay visible while scrolling, without reintroducing table/header overlap or preventing page scrolling.
+- [x] Verify that the top KPI summaries update correctly during theme drilldown and all-tickers view.
+- [x] Make the top-level summary stay visible while scrolling, without reintroducing table/header overlap or preventing page scrolling.
 
 ### Attribution graph
 
-- [ ] Add an attribution graph: themes in overview and tickers in drilldown/all-tickers view.
-- [ ] Add a graph measure control for Net PnL, Realized, and Unrealized.
+- [x] Add an attribution graph: themes in overview and tickers in drilldown/all-tickers view.
+- [x] Add a graph measure control for Net PnL, Realized, and Unrealized.
 
 ### Cross-device verification
 
-- [ ] Verify the toolbar, table, scrolling, sticky summary, and graph controls in a browser at desktop, wide-monitor, tablet, and phone widths.
+- [x] Verify the toolbar, table, scrolling, sticky summary, and graph controls in a browser at desktop, wide-monitor, tablet, and phone widths.

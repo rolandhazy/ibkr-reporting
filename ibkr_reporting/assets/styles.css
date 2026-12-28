@@ -26,6 +26,7 @@
     --ticker-pill-text: #38bdf8;
     --table-hover-bg: rgba(56, 189, 248, 0.06);
     --table-active-bg: rgba(56, 189, 248, 0.12);
+    --sticky-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
     --font-main: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 }
@@ -58,6 +59,7 @@
     --ticker-pill-text: #0284c7;
     --table-hover-bg: rgba(2, 132, 199, 0.05);
     --table-active-bg: rgba(2, 132, 199, 0.10);
+    --sticky-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
 }
 
 * {
@@ -260,16 +262,25 @@ body {
     border-color: var(--color-accent);
 }
 
-/* KPI Strip */
+/* KPI Strip (Sticky Top-Level Summary) */
 .kpi-strip {
     display: grid;
-    grid-template-columns: repeat(4, auto);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px 22px;
+    width: 100%;
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: 10px;
     padding: 12px 20px;
     align-items: center;
+    margin-bottom: 12px;
+}
+
+.kpi-strip.sticky-summary {
+    position: sticky;
+    top: 8px;
+    z-index: 40;
+    box-shadow: var(--sticky-shadow);
 }
 
 .kpi-item {
@@ -834,6 +845,14 @@ tbody td {
     align-items: center;
     gap: 8px;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.theme-label-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .drilldown-hint {
@@ -842,6 +861,7 @@ tbody td {
     opacity: 0;
     transition: opacity 0.15s ease;
     margin-left: 4px;
+    flex-shrink: 0;
 }
 
 .interactive-row:hover .drilldown-hint {
@@ -916,6 +936,14 @@ tbody td {
     color: var(--color-negative) !important;
 }
 
+.ticker-cell-content {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .ticker-pill {
     background: var(--ticker-pill-bg);
     color: var(--ticker-pill-text);
@@ -926,6 +954,10 @@ tbody td {
     font-size: 11px;
     border: 1px solid var(--ticker-pill-border);
     display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .theme-pill-tag {
@@ -936,6 +968,9 @@ tbody td {
     border-radius: 4px;
     cursor: pointer;
     transition: all 0.15s ease;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     display: inline-block;
 }
@@ -995,6 +1030,59 @@ tbody td {
     display: flex;
     align-items: center;
     gap: 12px;
+}
+
+.legend-items[hidden] {
+    display: none !important;
+}
+
+.chart-controls-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.graph-measure-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.graph-measure-group {
+    display: inline-flex;
+    background: var(--input-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.graph-measure-btn {
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: var(--font-main);
+    white-space: nowrap;
+}
+
+.graph-measure-btn:hover {
+    color: var(--text-primary);
+    background: var(--ratio-track-bg);
+}
+
+.graph-measure-btn.active {
+    background: var(--border-color);
+    color: var(--color-accent);
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 .legend-item {
@@ -1088,9 +1176,7 @@ tbody td {
     .header {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-            "brand controls"
-            "kpi kpi";
+        grid-template-areas: "brand controls";
         gap: 8px 10px;
         align-items: center;
         min-width: 0;
@@ -1099,19 +1185,15 @@ tbody td {
         grid-area: brand;
         min-width: 0;
     }
-    .header-right {
-        display: contents;
-    }
     .header-controls {
         grid-area: controls;
         justify-self: end;
         min-width: 0;
     }
     .kpi-strip {
-        grid-area: kpi;
         width: 100%;
         min-width: 0;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 8px 12px;
         padding: 8px 14px;
     }
@@ -1120,6 +1202,9 @@ tbody td {
 @media (max-width: 768px) {
     body {
         padding: 8px 6px;
+    }
+    .drilldown-hint {
+        display: none;
     }
     thead th {
         padding: 8px 10px;
@@ -1157,9 +1242,11 @@ tbody td {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "brand"
-            "controls"
-            "kpi";
+            "controls";
         align-items: stretch;
+    }
+    .kpi-strip.sticky-summary {
+        top: 6px;
     }
     .header-controls {
         display: flex;
@@ -1400,6 +1487,16 @@ tbody td {
     }
     .chart-click-hint {
         font-size: 10px !important;
+    }
+    .chart-controls-right {
+        width: 100%;
+        justify-content: space-between;
+        margin-left: 0;
+        gap: 6px;
+    }
+    .graph-measure-btn {
+        padding: 3px 6px;
+        font-size: 10px;
     }
 }
 

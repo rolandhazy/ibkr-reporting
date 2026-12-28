@@ -24,66 +24,65 @@
                 <!-- __PERIOD_BADGE__ -->
             </div>
 
-            <div class="header-right">
-                <div class="header-controls">
-                    <!-- Time Slice Segmented Switcher -->
-                    <!-- __SLICE_SWITCHER__ -->
+            <!-- Global Action Controls -->
+            <div class="header-controls">
+                <!-- Time Slice Segmented Switcher -->
+                <!-- __SLICE_SWITCHER__ -->
 
-                    <!-- Global Filter Toggle Switch -->
-                    <label class="filter-toggle" title="Filter dashboard to show only currently open / active positions">
-                        <input type="checkbox" id="active-filter-checkbox">
-                        <span class="filter-toggle-pill">
-                            <span class="filter-dot"></span>
-                            <span>Active</span>
-                            <span class="active-count-tag" id="active-count-tag"><!-- __ACTIVE_ASSETS_COUNT__ --></span>
-                        </span>
-                    </label>
+                <!-- Global Filter Toggle Switch -->
+                <label class="filter-toggle" title="Filter dashboard to show only currently open / active positions">
+                    <input type="checkbox" id="active-filter-checkbox">
+                    <span class="filter-toggle-pill">
+                        <span class="filter-dot"></span>
+                        <span>Active</span>
+                        <span class="active-count-tag" id="active-count-tag"><!-- __ACTIVE_ASSETS_COUNT__ --></span>
+                    </span>
+                </label>
 
-                    <div class="display-controls">
-                        <!-- Light / Dark Mode Toggle Button -->
-                        <button id="theme-toggle-btn" class="header-btn" type="button" title="Toggle Light / Dark mode" aria-label="Toggle theme">
-                            <span id="theme-toggle-icon">☀️</span>
-                            <span id="theme-toggle-label" class="col-hide-mobile">Light</span>
+                <div class="display-controls">
+                    <!-- Light / Dark Mode Toggle Button -->
+                    <button id="theme-toggle-btn" class="header-btn" type="button" title="Toggle Light / Dark mode" aria-label="Toggle theme">
+                        <span id="theme-toggle-icon">☀️</span>
+                        <span id="theme-toggle-label" class="col-hide-mobile">Light</span>
+                    </button>
+
+                    <!-- Segmented View Switcher: Table vs Graph -->
+                    <div class="view-switcher" role="tablist" aria-label="Dashboard display">
+                        <button id="view-btn-table" class="view-btn active" type="button" data-view="table" title="Switch to Table View" aria-label="Switch to Table View">
+                            <span class="view-btn-icon" aria-hidden="true">☷</span>
+                            <span class="view-btn-label">Table</span>
                         </button>
-
-                        <!-- Segmented View Switcher: Table vs Graph -->
-                        <div class="view-switcher" role="tablist" aria-label="Dashboard display">
-                            <button id="view-btn-table" class="view-btn active" type="button" data-view="table" title="Switch to Table View" aria-label="Switch to Table View">
-                                <span class="view-btn-icon" aria-hidden="true">☷</span>
-                                <span class="view-btn-label">Table</span>
-                            </button>
-                            <button id="view-btn-graph" class="view-btn" type="button" data-view="graph" title="Switch to Graph View" aria-label="Switch to Graph View">
-                                <span class="view-btn-icon" aria-hidden="true">📊</span>
-                                <span class="view-btn-label">Graph</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- KPI Strip -->
-                <div class="kpi-strip">
-                    <div class="kpi-item">
-                        <span class="kpi-label">Net FIFO PnL</span>
-                        <span class="kpi-val" id="kpi-net-pnl">—</span>
-                    </div>
-                    <div class="kpi-item">
-                        <span class="kpi-label">Realized</span>
-                        <span class="kpi-val" id="kpi-realized-pnl">—</span>
-                    </div>
-                    <div class="kpi-item">
-                        <span class="kpi-label">Unrealized</span>
-                        <span class="kpi-val" id="kpi-unrealized-pnl">—</span>
-                    </div>
-                    <div class="kpi-item">
-                        <span class="kpi-label">Holdings</span>
-                        <span class="kpi-val" id="kpi-holdings-count" style="color: var(--color-accent);">—</span>
-                    </div>
-                    <div id="kpi-error" class="kpi-error" role="alert" aria-live="assertive" hidden>
-                        Report data could not be initialized. Please reload the report.
+                        <button id="view-btn-graph" class="view-btn" type="button" data-view="graph" title="Switch to Graph View" aria-label="Switch to Graph View">
+                            <span class="view-btn-icon" aria-hidden="true">📊</span>
+                            <span class="view-btn-label">Graph</span>
+                        </button>
                     </div>
                 </div>
             </div>
         </header>
+
+        <!-- Sticky Top-Level Summary KPI Strip -->
+        <section class="kpi-strip sticky-summary" id="kpi-strip" aria-label="Portfolio KPI Summary">
+            <div class="kpi-item">
+                <span class="kpi-label">Net FIFO PnL</span>
+                <span class="kpi-val" id="kpi-net-pnl">—</span>
+            </div>
+            <div class="kpi-item">
+                <span class="kpi-label">Realized</span>
+                <span class="kpi-val" id="kpi-realized-pnl">—</span>
+            </div>
+            <div class="kpi-item">
+                <span class="kpi-label">Unrealized</span>
+                <span class="kpi-val" id="kpi-unrealized-pnl">—</span>
+            </div>
+            <div class="kpi-item">
+                <span class="kpi-label">Holdings</span>
+                <span class="kpi-val" id="kpi-holdings-count" style="color: var(--color-accent);">—</span>
+            </div>
+            <div id="kpi-error" class="kpi-error" role="alert" aria-live="assertive" hidden>
+                Report data could not be initialized. Please reload the report.
+            </div>
+        </section>
 
         <!-- Unified Single-View Dashboard Container -->
         <main class="card" id="dashboard-card">
@@ -165,10 +164,21 @@
                     <div class="chart-click-hint" id="chart-click-hint">
                         <span>💡 Tip: Tap any theme name or bar to drill down</span>
                     </div>
-                    <div class="legend-items">
-                        <span class="legend-item"><span class="legend-swatch realized-swatch"></span> Realized</span>
-                        <span class="legend-item"><span class="legend-swatch unrealized-swatch"></span> Unrealized</span>
-                        <span class="legend-item"><span class="legend-diamond">◆</span> Net PnL</span>
+                    <div class="chart-controls-right">
+                        <div class="graph-measure-control" title="Choose PnL measure displayed in the attribution graph">
+                            <span class="sort-label">Measure:</span>
+                            <div id="graph-measure-group" class="graph-measure-group" role="tablist" aria-label="Graph measure">
+                                <button id="graph-measure-net" class="graph-measure-btn active" type="button" data-measure="net" role="tab" aria-selected="true">Net PnL</button>
+                                <button id="graph-measure-realized" class="graph-measure-btn" type="button" data-measure="realized" role="tab" aria-selected="false">Realized</button>
+                                <button id="graph-measure-unrealized" class="graph-measure-btn" type="button" data-measure="unrealized" role="tab" aria-selected="false">Unrealized</button>
+                                <button id="graph-measure-all" class="graph-measure-btn" type="button" data-measure="all" role="tab" aria-selected="false">Breakdown</button>
+                            </div>
+                        </div>
+                        <div class="legend-items" id="graph-legend-items" hidden>
+                            <span class="legend-item"><span class="legend-swatch realized-swatch"></span> Realized</span>
+                            <span class="legend-item"><span class="legend-swatch unrealized-swatch"></span> Unrealized</span>
+                            <span class="legend-item"><span class="legend-diamond">◆</span> Net PnL</span>
+                        </div>
                     </div>
                 </div>
                 <div class="chart-wrapper">

@@ -26,6 +26,7 @@ function switchTimeSlice(sliceKey) {
 
 // Application State
 let currentMode = 'table';         // 'table' | 'graph'
+let currentGraphMeasure = 'net';   // 'net' | 'realized' | 'unrealized' | 'all'
 let drilldownTheme = null;         // null (All Themes) | string (Theme Name)
 let showAllTickers = false;        // Toggle between grouped themes and all ticker rows
 let tickerSearchQuery = '';        // Active search filter for tickers
@@ -76,6 +77,35 @@ function updateSortControls() {
         directionButton.textContent = ascending ? '▲' : '▼';
         directionButton.setAttribute('aria-label', `Change sort direction; currently ${ascending ? 'ascending' : 'descending'}`);
         directionButton.title = `Reverse sort direction (currently ${ascending ? 'ascending' : 'descending'})`;
+    }
+}
+
+function updateGraphMeasureControls() {
+    document.querySelectorAll('.graph-measure-btn[data-measure]').forEach(btn => {
+        const isActive = btn.dataset.measure === currentGraphMeasure;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+    });
+    const legendItems = document.getElementById('graph-legend-items');
+    if (legendItems) {
+        legendItems.hidden = currentGraphMeasure !== 'all';
+    }
+}
+
+function setGraphMeasure(measure) {
+    if (!['net', 'realized', 'unrealized', 'all'].includes(measure)) return;
+    currentGraphMeasure = measure;
+    if (measure !== 'all') {
+        const targetSort = measure === 'net' ? 'pnl' : measure;
+        if (sortColumn !== targetSort) {
+            sortColumn = targetSort;
+            sortDirection = 'desc';
+            updateSortControls();
+        }
+    }
+    updateGraphMeasureControls();
+    if (currentMode === 'graph') {
+        renderDashboard();
     }
 }
 
@@ -446,12 +476,14 @@ function renderThemesTable(selection) {
         const indicatorColor = pnl >= 0 ? "var(--color-positive)" : "var(--color-negative)";
         const ratioHtml = renderRatioBar(row.RealizedPnl, row.UnrealizedPnl, pnl);
 
+        const themeLabel = escapeHtml(row.Theme);
+
         rowsHtml += `
-            <tr class="interactive-row" data-drill-theme="${escapeHtml(row.Theme)}">
+            <tr class="interactive-row" data-drill-theme="${themeLabel}">
                 <td class="col-theme">
-                    <div class="theme-name-cell">
+                    <div class="theme-name-cell" title="${themeLabel}">
                         <span class="theme-indicator" style="background: ${indicatorColor};"></span>
-                        <span>${escapeHtml(row.Theme)}</span>
+                        <span class="theme-label-text">${themeLabel}</span>
                         <span class="drilldown-hint">View Tickers →</span>
                     </div>
                 </td>
@@ -495,16 +527,18 @@ function renderTickersTable(selection, showThemeColumn = false) {
         const desc = escapeHtml(t.Description);
         const activeDot = t.IsActive ? `<span class="active-dot" title="Active open position"></span>` : '';
         const ratioHtml = renderRatioBar(t.RealizedPnl, t.UnrealizedPnl, pnl);
+        const tickerTooltip = desc ? `${ticker} — ${desc}` : ticker;
+        const themeName = escapeHtml(t.Theme);
         const themeTag = showThemeColumn && t.Theme
-            ? `<td class="col-theme-tag"><span class="theme-pill-tag" data-drill-theme="${escapeHtml(t.Theme)}">${escapeHtml(t.Theme)}</span></td>`
+            ? `<td class="col-theme-tag"><span class="theme-pill-tag" data-drill-theme="${themeName}" title="${themeName}">${themeName}</span></td>`
             : '';
 
         rowsHtml += `
             <tr>
                 <td class="col-ticker">
-                    <div style="display:flex; align-items:center; gap:6px;">
+                    <div class="ticker-cell-content">
                         ${activeDot}
-                        <span class="ticker-pill">${ticker}</span>
+                        <span class="ticker-pill" title="${tickerTooltip}">${ticker}</span>
                     </div>
                 </td>
                 <td class="col-desc"><div class="subtable-desc" title="${desc}">${desc}</div></td>
@@ -557,9 +591,7 @@ function renderPnlBarChart(container, rows, options) {
     const realized = dataToChart.map(t => roundEuroValue(t.RealizedPnl));
     const unrealized = dataToChart.map(t => roundEuroValue(t.UnrealizedPnl));
     const net = dataToChart.map(t => roundEuroValue(t.TotalFifoPnl));
-    const customdata = includeDescription ? dataToChart.map(t => t.Description) : undefined;
-    const hoverPrefix = includeDescription ? '<b>%{y}</b> (%{customdata})' : '%{y}';
-
+    const descriptions = includeDescription ? dataToChart.map(t => t.Description || '') : yNames;
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     const textColor = isLight ? '#0f172a' : '#f8fafc';
     const gridColor = isLight ? '#e2e8f0' : '#1e293b';
@@ -567,53 +599,85 @@ function renderPnlBarChart(container, rows, options) {
     const leftMargin = isMobile ? mobileLeftMargin : desktopLeftMargin;
     const rightMargin = isMobile ? 12 : 25;
 
-    const traceRealized = {
-        x: realized,
-        y: yNames,
-        name: 'Realized PnL',
-        type: 'bar',
-        orientation: 'h',
-        marker: {
-            color: realized.map(v => v >= 0 ? '#16a34a' : '#dc2626'),
-            opacity: 0.85
-        },
-        ...(customdata ? { customdata } : {}),
-        hovertemplate: `${hoverPrefix}<br>Realized: €%{x:,.0f}<extra></extra>`
-    };
+    const showBottomAxis = dataToChart.length >= 10;
+    let traces = [];
+    let barmode = 'relative';
 
-    const traceUnrealized = {
-        x: unrealized,
-        y: yNames,
-        name: 'Unrealized PnL',
-        type: 'bar',
-        orientation: 'h',
-        marker: {
-            color: unrealized.map(v => v >= 0 ? '#4ade80' : '#f87171'),
-            opacity: 0.75
-        },
-        ...(customdata ? { customdata } : {}),
-        hovertemplate: `${hoverPrefix}<br>Unrealized: €%{x:,.0f}<extra></extra>`
-    };
+    if (currentGraphMeasure === 'all') {
+        const hoverPrefix = includeDescription ? '<b>%{y}</b> (%{customdata})' : '%{y}';
+        const traceRealized = {
+            x: realized,
+            y: yNames,
+            name: 'Realized PnL',
+            type: 'bar',
+            orientation: 'h',
+            marker: {
+                color: realized.map(v => v >= 0 ? '#16a34a' : '#dc2626'),
+                opacity: 0.85
+            },
+            ...(includeDescription ? { customdata: descriptions } : {}),
+            hovertemplate: `${hoverPrefix}<br>Realized: €%{x:,.0f}<extra></extra>`
+        };
 
-    const traceNet = {
-        x: net,
-        y: yNames,
-        name: 'Net PnL',
-        type: 'scatter',
-        mode: 'markers',
-        marker: {
-            symbol: 'diamond',
-            size: 8,
-            color: net.map(v => v >= 0 ? '#10b981' : '#f43f5e'),
-            line: { color: isLight ? '#ffffff' : '#0b1120', width: 1 }
-        },
-        ...(customdata ? { customdata } : {}),
-        hovertemplate: `${hoverPrefix}<br><b>Net PnL: €%{x:,.0f}</b><extra></extra>`
-    };
+        const traceUnrealized = {
+            x: unrealized,
+            y: yNames,
+            name: 'Unrealized PnL',
+            type: 'bar',
+            orientation: 'h',
+            marker: {
+                color: unrealized.map(v => v >= 0 ? '#4ade80' : '#f87171'),
+                opacity: 0.75
+            },
+            ...(includeDescription ? { customdata: descriptions } : {}),
+            hovertemplate: `${hoverPrefix}<br>Unrealized: €%{x:,.0f}<extra></extra>`
+        };
+
+        const traceNet = {
+            x: net,
+            y: yNames,
+            name: 'Net PnL',
+            type: 'scatter',
+            mode: 'markers',
+            marker: {
+                symbol: 'diamond',
+                size: 8,
+                color: net.map(v => v >= 0 ? '#10b981' : '#f43f5e'),
+                line: { color: isLight ? '#ffffff' : '#0b1120', width: 1 }
+            },
+            ...(includeDescription ? { customdata: descriptions } : {}),
+            hovertemplate: `${hoverPrefix}<br><b>Net PnL: €%{x:,.0f}</b><extra></extra>`
+        };
+        traces = [traceRealized, traceUnrealized, traceNet];
+    } else {
+        barmode = 'group';
+        const measureConfig = {
+            net: { label: 'Net PnL', values: net, pos: '#10b981', neg: '#f43f5e' },
+            realized: { label: 'Realized PnL', values: realized, pos: '#16a34a', neg: '#dc2626' },
+            unrealized: { label: 'Unrealized PnL', values: unrealized, pos: '#4ade80', neg: '#f87171' }
+        }[currentGraphMeasure];
+        const totalAbs = measureConfig.values.reduce((acc, v) => acc + Math.abs(v), 0);
+        const singleCustomdata = measureConfig.values.map((val, idx) => {
+            const share = totalAbs > 0 ? `${((Math.abs(val) / totalAbs) * 100).toFixed(1)}%` : '0.0%';
+            return [descriptions[idx], share];
+        });
+        const hoverPrefix = includeDescription ? '<b>%{y}</b> (%{customdata[0]})' : '%{y}';
+        traces = [{
+            x: measureConfig.values,
+            y: yNames,
+            name: measureConfig.label,
+            type: 'bar',
+            orientation: 'h',
+            marker: {
+                color: measureConfig.values.map(v => v >= 0 ? measureConfig.pos : measureConfig.neg),
+                opacity: 0.9
+            },
+            customdata: singleCustomdata,
+            hovertemplate: `${hoverPrefix}<br><b>${measureConfig.label}: €%{x:,.0f}</b> (%{customdata[1]} of gross attribution)<extra></extra>`
+        }];
+    }
 
     // Always show top x-axis; keep bottom x-axis only for >= 10 rows
-    const showBottomAxis = dataToChart.length >= 10;
-    const traces = [traceRealized, traceUnrealized, traceNet];
     if (showBottomAxis) {
         traces.push({
             x: [0],
@@ -637,7 +701,7 @@ function renderPnlBarChart(container, rows, options) {
     };
 
     const layout = {
-        barmode: 'relative',
+        barmode,
         autosize: true,
         height: Math.max(isMobile ? 440 : 480, dataToChart.length * (isMobile ? 26 : 30) + (showBottomAxis ? 90 : 70)),
         margin: { l: leftMargin, r: rightMargin, t: 32, b: showBottomAxis ? 30 : 14 },
@@ -882,6 +946,14 @@ function bindDashboardEvents() {
         sortDirBtn.addEventListener('click', toggleSortDirection);
     }
 
+    const graphMeasureGroup = document.getElementById('graph-measure-group');
+    if (graphMeasureGroup) {
+        graphMeasureGroup.addEventListener('click', (e) => {
+            const btn = e.target.closest('.graph-measure-btn[data-measure]');
+            if (btn) setGraphMeasure(btn.dataset.measure);
+        });
+    }
+
     const mainTable = document.getElementById('main-table');
     if (mainTable) {
         mainTable.addEventListener('click', (e) => {
@@ -935,6 +1007,7 @@ if (window.ResizeObserver) {
 window.addEventListener('DOMContentLoaded', () => {
     try {
         bindDashboardEvents();
+        updateGraphMeasureControls();
         initThemeMode();
         refreshDataAndViews();
     } catch (error) {
