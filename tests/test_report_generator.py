@@ -6,6 +6,7 @@ import re
 import pandas as pd
 import pytest
 
+from ibkr_reporting.parser import parse_xml_to_df
 from ibkr_reporting.report_generator import generate_html_report
 
 
@@ -224,3 +225,39 @@ def test_slice_metadata_and_placeholder_tokens_are_safely_handled(
     assert "2026 &lt;script&gt;" in html_text
     payload = read_embedded_slices(html_text)
     assert payload["7d"]["tickers"][0]["Description"] == "/* __INJECT_APP_JS__ */"
+
+
+def test_aggregator_prefers_equity_description_over_earlier_option_rows(tmp_path):
+    xml = """<FlexQueryResponse><FlexStatements>
+      <FlexStatement fromDate="20260101" toDate="20261124">
+        <FIFOPerformanceSummaryUnderlying symbol="AAPL  260320C00250000" underlyingSymbol="AAPL" subCategory="C" description="AAPL 20MAR26 250 C" totalFifoPnl="-50" totalRealizedPnl="-50" totalUnrealizedPnl="0" />
+        <FIFOPerformanceSummaryUnderlying symbol="AAPL" underlyingSymbol="AAPL" subCategory="COMMON" description="Apple Inc." totalFifoPnl="150" totalRealizedPnl="0" totalUnrealizedPnl="150" />
+        <FIFOPerformanceSummaryUnderlying symbol="CAD" underlyingSymbol="" subCategory="" description="CAD" totalFifoPnl="25" totalRealizedPnl="25" totalUnrealizedPnl="0" />
+        <FIFOPerformanceSummaryUnderlying symbol="USD" underlyingSymbol="" subCategory="" description="USD" totalFifoPnl="100" totalRealizedPnl="100" totalUnrealizedPnl="0" />
+      </FlexStatement>
+    </FlexStatements></FlexQueryResponse>"""
+    df = parse_xml_to_df(xml)
+    output = tmp_path / "canonical.html"
+    generate_html_report(df, output_path=str(output))
+
+    tickers = read_embedded_slices(output.read_text(encoding="utf-8"))["ytd"]["tickers"]
+    by_sym = {t["UnderlyingSymbol"]: t for t in tickers}
+
+    assert by_sym["AAPL"]["Description"] == "Apple Inc."
+    assert by_sym["AAPL"]["TotalFifoPnl"] == 100.0
+    assert by_sym["CAD"]["Theme"] == "FX & Cash"
+    assert by_sym["USD"]["Theme"] == "FX & FI"
+
+
+def test_fallback_trade_and_open_position_apply_fx_rate_to_base():
+    xml = """<FlexQueryResponse><FlexStatements>
+      <FlexStatement fromDate="20260101" toDate="20261124">
+        <Trade symbol="AAPL" underlyingSymbol="AAPL" assetCategory="STK" description="Apple Inc." fxRateToBase="0.9" fifoPnlRealized="100" />
+        <OpenPosition symbol="AAPL  260320C00250000" underlyingSymbol="AAPL" assetCategory="OPT" putCall="C" description="AAPL Call" fxRateToBase="0.9" fifoPnlUnrealized="50" />
+      </FlexStatement>
+    </FlexStatements></FlexQueryResponse>"""
+    df = parse_xml_to_df(xml)
+    assert len(df) == 2
+    assert df["TotalRealizedPnl"].tolist() == [90.0, 0.0]
+    assert df["TotalUnrealizedPnl"].tolist() == [0.0, 45.0]
+    assert df["SubCategory"].tolist() == ["COMMON", "C"]

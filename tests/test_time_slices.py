@@ -69,6 +69,57 @@ def test_cli_default_slices_exclude_1d(monkeypatch, tmp_path):
     assert "1d" not in payload
 
 
+def test_cli_returns_error_when_no_slices_resolve(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(
+        flex_client,
+        "get_flex_report",
+        lambda **kwargs: (_ for _ in ()).throw(AssertionError("unexpected fallback")),
+    )
+
+    output_path = tmp_path / "index.html"
+    exit_code = cli_main.main(["--slices", "1d", "--output", str(output_path)])
+
+    assert exit_code == 1
+    assert not output_path.exists()
+    assert "No requested time slices could be retrieved" in capsys.readouterr().err
+
+
+def test_cache_freshness_respects_todate_and_holiday_cooldown(monkeypatch, tmp_path):
+    stale_xml = SAMPLE_FLEX_XML.replace('toDate="20260115"', 'toDate="20260114"')
+    fresh_xml = SAMPLE_FLEX_XML.replace('toDate="20260115"', 'toDate="20260116"')
+    cache_path = tmp_path / "ytd_cache.xml"
+    cache_path.write_text(stale_xml, encoding="utf-8")
+
+    # 1. File age < 1h cooldown -> uses cache despite older toDate (prevents holiday loops)
+    now = 1_700_000_000.0
+    monkeypatch.setattr(flex_client.os, "getenv", lambda *a, **kw: None)
+    monkeypatch.setattr(flex_client.time, "time", lambda: now)
+    monkeypatch.setattr(flex_client.os.path, "getmtime", lambda _: now - 600)
+    fetch_calls = []
+    monkeypatch.setattr(
+        flex_client,
+        "fetch_flex_report",
+        lambda **kw: fetch_calls.append(kw) or fresh_xml,
+    )
+
+    assert (
+        flex_client.get_flex_report(
+            cache_file=str(cache_path), to_date="20260116"
+        )
+        == stale_xml
+    )
+    assert fetch_calls == []
+
+    # 2. Past 1h cooldown and cached toDate < expected to_date -> triggers refresh
+    monkeypatch.setattr(flex_client.os.path, "getmtime", lambda _: now - 7200)
+    result = flex_client.get_flex_report(
+        cache_file=str(cache_path), to_date="20260116"
+    )
+    assert result == fresh_xml
+    assert len(fetch_calls) == 1
+    assert 'toDate="20260116"' in cache_path.read_text(encoding="utf-8")
+
+
 def test_http_errors_redact_flex_token(monkeypatch):
     secret_token = "SUPER_SECRET_TOKEN_12345"
 

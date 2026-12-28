@@ -367,3 +367,59 @@ def test_monetary_display_rounds_to_whole_euros_across_dashboard_views(generated
     assert "formatEuroAmount(row.UnrealizedPnl)" in generated_html
     assert "%{x:,.0f}" in generated_html
     assert "%{x:,.2f}" not in generated_html
+
+
+def test_euro_formatting_avoids_negative_zero_and_normalizes_minus_sign():
+    node = _node_executable()
+    script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync(process.argv[1], 'utf8');
+const ctx = {
+    TIME_SLICES: {},
+    activeTimeSlice: 'ytd',
+    window: { addEventListener: () => {} },
+    document: { addEventListener: () => {}, querySelector: () => null },
+    requestAnimationFrame: () => {},
+    console,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    Map,
+};
+vm.createContext(ctx);
+vm.runInContext(code, ctx);
+console.log(JSON.stringify({
+    negTinyUnsigned: ctx.formatEuroAmount(-0.4, false),
+    negTinySigned: ctx.formatCurrency(-0.4),
+    negUnsigned: ctx.formatEuroAmount(-1234.4, false),
+    negSigned: ctx.formatCurrency(-1234.4),
+    posUnsigned: ctx.formatEuroAmount(1234.4, false),
+    posSigned: ctx.formatCurrency(1234.4),
+    negTinyRounded: ctx.roundEuroValue(-0.4),
+    ratioHtmlNegTiny: ctx.renderRatioBar(-0.2, -0.2, -0.4),
+    ratioHtmlNegLarge: ctx.renderRatioBar(-1000, -234, -1234),
+}));
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(APP_JS)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["negTinyUnsigned"] == "€0"
+    assert out["negTinySigned"] == "+€0"
+    assert out["negUnsigned"] == "-€1,234"
+    assert out["negSigned"] == "-€1,234"
+    assert out["posUnsigned"] == "€1,234"
+    assert out["posSigned"] == "+€1,234"
+    assert out["negTinyRounded"] == 0
+    assert "-€0" not in out["ratioHtmlNegTiny"]
+    assert "€-0" not in out["ratioHtmlNegTiny"]
+    assert "€0" in out["ratioHtmlNegTiny"]
+    assert "-€1,234" in out["ratioHtmlNegLarge"]

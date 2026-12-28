@@ -118,25 +118,27 @@ function escapeHtml(s) {
     ));
 }
 
-function formatEuroAmount(val, includeSign = false) {
+function roundEuroValue(val) {
     const numericValue = Number(val) || 0;
-    const amount = Math.round(Math.abs(numericValue)).toLocaleString('en-US', { maximumFractionDigits: 0 });
-    if (!includeSign) return `€${numericValue < 0 ? '-' : ''}${amount}`;
-    return `${numericValue >= 0 ? '+' : '-'}€${amount}`;
+    return (Math.sign(numericValue) * Math.round(Math.abs(numericValue))) || 0;
+}
+
+function formatEuroAmount(val, includeSign = false) {
+    const rounded = roundEuroValue(val);
+    const amount = Math.abs(rounded).toLocaleString('en-US', { maximumFractionDigits: 0 });
+    if (rounded < 0) return `-€${amount}`;
+    if (includeSign) return `+€${amount}`;
+    return `€${amount}`;
 }
 
 function formatCurrency(val) {
     return formatEuroAmount(val, true);
 }
 
-function roundEuroValue(val) {
-    const numericValue = Number(val) || 0;
-    return Math.sign(numericValue) * Math.round(Math.abs(numericValue));
-}
-
 /* Win/Loss & Realized/Unrealized Ratio Component */
 function renderRatioBar(realized, unrealized, total) {
-    const isPosTotal = total >= 0;
+    const roundedTotal = roundEuroValue(total);
+    const isPosTotal = roundedTotal >= 0;
     const posPart = (realized > 0 ? realized : 0) + (unrealized > 0 ? unrealized : 0);
     const negPart = Math.abs((realized < 0 ? realized : 0) + (unrealized < 0 ? unrealized : 0));
 
@@ -149,7 +151,7 @@ function renderRatioBar(realized, unrealized, total) {
         const winPct = Math.round((posPart / totalGross) * 100);
         const lossPct = 100 - winPct;
         const ratio = (posPart / negPart).toFixed(1);
-        tooltip = `Win/Loss Ratio: ${ratio}x • Gains: +€${posPart.toLocaleString('en-US', {maximumFractionDigits: 0})} (${winPct}%) | Drag: -€${negPart.toLocaleString('en-US', {maximumFractionDigits: 0})} (${lossPct}%)`;
+        tooltip = `Win/Loss Ratio: ${ratio}x • Gains: ${formatEuroAmount(posPart, true)} (${winPct}%) | Drag: ${formatEuroAmount(-negPart, false)} (${lossPct}%)`;
         trackHtml = `
             <div class="ratio-bar-seg" style="width: ${winPct}%; background: var(--color-positive);"></div>
             <div class="ratio-bar-seg" style="width: ${lossPct}%; background: var(--color-negative);"></div>
@@ -158,7 +160,7 @@ function renderRatioBar(realized, unrealized, total) {
     } else if (posPart > 0) {
         const realPct = Math.round((Math.max(0, realized) / posPart) * 100);
         const unrealPct = 100 - realPct;
-        tooltip = `100% Gains • Realized: +€${realized.toLocaleString('en-US', {maximumFractionDigits: 0})} (${realPct}%) | Unrealized: +€${unrealized.toLocaleString('en-US', {maximumFractionDigits: 0})} (${unrealPct}%)`;
+        tooltip = `100% Gains • Realized: ${formatEuroAmount(realized, true)} (${realPct}%) | Unrealized: ${formatEuroAmount(unrealized, true)} (${unrealPct}%)`;
         trackHtml = `
             <div class="ratio-bar-seg" style="width: ${realPct}%; background: var(--color-realized-pos);"></div>
             <div class="ratio-bar-seg" style="width: ${unrealPct}%; background: var(--color-unrealized-pos);"></div>
@@ -167,7 +169,7 @@ function renderRatioBar(realized, unrealized, total) {
     } else if (negPart > 0) {
         const realPct = Math.round((Math.abs(Math.min(0, realized)) / negPart) * 100);
         const unrealPct = 100 - realPct;
-        tooltip = `100% Loss • Realized: -€${Math.abs(realized).toLocaleString('en-US', {maximumFractionDigits: 0})} (${realPct}%) | Unrealized: -€${Math.abs(unrealized).toLocaleString('en-US', {maximumFractionDigits: 0})} (${unrealPct}%)`;
+        tooltip = `100% Loss • Realized: ${formatEuroAmount(-Math.abs(realized), false)} (${realPct}%) | Unrealized: ${formatEuroAmount(-Math.abs(unrealized), false)} (${unrealPct}%)`;
         trackHtml = `
             <div class="ratio-bar-seg" style="width: ${realPct}%; background: var(--color-realized-neg);"></div>
             <div class="ratio-bar-seg" style="width: ${unrealPct}%; background: var(--color-unrealized-neg);"></div>
@@ -181,7 +183,7 @@ function renderRatioBar(realized, unrealized, total) {
 
     return `
         <div class="pnl-cell-content" title="${escapeHtml(tooltip)}">
-            <span class="pnl-amount ${isPosTotal ? 'positive' : 'negative'}">€${total.toLocaleString('en-US', {maximumFractionDigits: 0})}</span>
+            <span class="pnl-amount ${isPosTotal ? 'positive' : 'negative'}">${formatEuroAmount(total, false)}</span>
             <div class="ratio-container">
                 <div class="ratio-bar-track">
                     ${trackHtml}

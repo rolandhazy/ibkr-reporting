@@ -15,6 +15,7 @@ IBKR_FLEX_TOKEN = os.getenv("IBKR_FLEX_TOKEN")
 IBKR_QUERY_ID = os.getenv("IBKR_QUERY_ID")
 CACHE_FILE = "flex_report_cache.xml"
 CACHE_MAX_AGE_SECONDS = 86400  # 1 day
+CACHE_DATE_RECHECK_SECONDS = 3600  # 1 hour cooldown on prior-day check (e.g. market holidays)
 
 REQUEST_TIMEOUT = (10.0, 30.0)  # (connect_timeout, read_timeout)
 MAX_SEND_RETRIES = 3
@@ -192,6 +193,21 @@ def fetch_flex_report(
     raise TimeoutError("IBKR Flex Statement generation timed out.")
 
 
+def _extract_cached_to_date(cache_file: str) -> str | None:
+    """Return YYYYMMDD toDate attribute from a cached Flex XML statement, or None."""
+    try:
+        root = ET.parse(cache_file).getroot()
+        stmt = root.find(".//FlexStatement")
+        if stmt is None:
+            return None
+        raw_to = (stmt.get("toDate") or "").strip()
+        if len(raw_to) == 8 and raw_to.isdigit():
+            return raw_to
+    except (ET.ParseError, OSError, AttributeError):
+        return None
+    return None
+
+
 def get_flex_report(
     cache_file: str = CACHE_FILE,
     max_age_seconds: int = CACHE_MAX_AGE_SECONDS,
@@ -199,21 +215,34 @@ def get_flex_report(
     to_date: str | None = None,
     period_days: int | None = None,
 ) -> str:
-    """Get Flex report, using local cache if available and < max_age_seconds when not in CI."""
+    """Get Flex report, using local cache if available and fresh when not in CI."""
     is_ci = os.getenv("CI") == "true" or os.getenv("GITHUB_ACTIONS") == "true"
 
     if not is_ci and os.path.exists(cache_file):
         file_age = time.time() - os.path.getmtime(cache_file)
-        if file_age < max_age_seconds:
+        cached_to_date = _extract_cached_to_date(cache_file) if to_date else None
+        date_stale = bool(
+            to_date
+            and cached_to_date
+            and cached_to_date < to_date
+            and file_age >= CACHE_DATE_RECHECK_SECONDS
+        )
+        if file_age < max_age_seconds and not date_stale:
             hours_old = file_age / 3600
+            date_note = f", toDate={cached_to_date}" if cached_to_date else ""
             print(
-                f"Using local cached Flex report: {cache_file} ({hours_old:.1f} hours old)"
+                f"Using local cached Flex report: {cache_file} ({hours_old:.1f} hours old{date_note})"
             )
             with open(cache_file, "r", encoding="utf-8") as f:
                 return f.read()
-        print(
-            f"Local cache expired ({file_age / 3600:.1f} hours old > {max_age_seconds / 3600:.0f}h). Fetching fresh statement..."
-        )
+        if date_stale:
+            print(
+                f"Local cache {cache_file} has toDate={cached_to_date} < expected {to_date}. Fetching fresh statement..."
+            )
+        else:
+            print(
+                f"Local cache expired ({file_age / 3600:.1f} hours old > {max_age_seconds / 3600:.0f}h). Fetching fresh statement..."
+            )
 
     try:
         xml_data = fetch_flex_report(
