@@ -144,6 +144,98 @@ def calculate_next_version(latest_tag: str, bump_type: BumpType, override_tag: s
     return f"v{major}.{minor}.{patch + 1}"
 
 
+_PR_NOISE_HEADINGS = frozenset({
+    "commits",
+    "verification",
+    "test plan",
+    "how to test",
+    "checklist",
+    "notes",
+    "reviewer notes",
+    "screenshots",
+    "full changelog",
+    "summary",
+})
+_RELEASE_WRAPPER_HEADINGS = frozenset({
+    "release notes",
+    "changelog",
+    "what's new",
+    "whats new",
+})
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+_FENCE_RE = re.compile(r"^\s*```")
+
+
+def _normalize_heading(text: str) -> str:
+    """Strip leading emoji/punctuation and lowercase a markdown heading for matching."""
+    cleaned = re.sub(r"^[^A-Za-z0-9]+", "", text).strip().lower()
+    return re.sub(r"\s+", " ", cleaned)
+
+
+def _is_noise_heading(level: int, normalized: str) -> bool:
+    if level > 3:
+        return False
+    return normalized in _PR_NOISE_HEADINGS
+
+
+def _is_wrapper_heading(level: int, normalized: str) -> bool:
+    if level > 2:
+        return False
+    if normalized in _RELEASE_WRAPPER_HEADINGS:
+        return True
+    return normalized.startswith("what's new in ") or normalized.startswith("whats new in ")
+
+
+def _extract_release_notes_from_pr_body(pr_body: str) -> str:
+    """Return PR-authored release notes only when structured with `###` sections.
+
+    Strips PR-review sections (e.g. `## Summary`, `## Verification`, `## Notes`,
+    `## Test Plan`, `## Commits`) and avoids duplicating a top-level `## What's New`
+    or `## Release Notes` wrapper heading. Returns an empty string when no
+    release-note `###` section remains so callers fall back to commit grouping.
+    """
+    if not pr_body.strip():
+        return ""
+
+    kept_lines: list[str] = []
+    in_fence = False
+    skip_until_level: int | None = None
+    has_subsection = False
+
+    for line in pr_body.replace("\r\n", "\n").splitlines():
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            if skip_until_level is None:
+                kept_lines.append(line)
+            continue
+
+        if not in_fence:
+            heading_match = _HEADING_RE.match(line)
+            if heading_match:
+                level = len(heading_match.group(1))
+                normalized = _normalize_heading(heading_match.group(2))
+
+                if skip_until_level is not None and level <= skip_until_level:
+                    skip_until_level = None
+
+                if skip_until_level is None:
+                    if _is_noise_heading(level, normalized):
+                        skip_until_level = level
+                        continue
+                    if _is_wrapper_heading(level, normalized):
+                        continue
+                    if level == 3:
+                        has_subsection = True
+
+        if skip_until_level is None:
+            kept_lines.append(line)
+
+    cleaned = "\n".join(kept_lines).strip()
+    if not has_subsection or len(cleaned) <= 50:
+        return ""
+    return cleaned
+
+
 def build_release_notes(
     next_version: str,
     pr_title: str,
@@ -156,14 +248,10 @@ def build_release_notes(
 
     body_lines = [f"## What's New in {next_version}", ""]
 
-    has_rich_pr_body = False
-    if pr_body.strip():
-        cleaned_pr_body = re.split(r"(?i)\n###?\s*commits", pr_body.strip())[0].strip()
-        if len(cleaned_pr_body) > 50 and ("###" in cleaned_pr_body or "- " in cleaned_pr_body):
-            has_rich_pr_body = True
-            body_lines.extend([cleaned_pr_body, ""])
-
-    if not has_rich_pr_body:
+    pr_release_notes = _extract_release_notes_from_pr_body(pr_body)
+    if pr_release_notes:
+        body_lines.extend([pr_release_notes, ""])
+    else:
         sections = [
             ("### 🚀 Features & Enhancements", summary.features, True),
             ("### 🐛 Bug Fixes", summary.fixes, False),
