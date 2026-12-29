@@ -21,9 +21,17 @@ THEME_MAP = {
     'FX & FI': ['USD.HUF', 'AUD', 'CHF', 'GBP', 'HUF', 'NOK', 'JPY', 'USD', 'TLT', 'FXE']
 }
 
+FX_CASH_THEME = "FX & Cash"
+
 SYMBOL_TO_THEME = {sym: t for t, symbols in THEME_MAP.items() for sym in symbols}
 
 
-def get_theme_for_symbol(symbol: str) -> str:
-    """Return the theme mapped to the symbol, or 'Other' if not mapped."""
-    return SYMBOL_TO_THEME.get(symbol, "Other")
+def get_theme_for_symbol(
+    symbol: str, *, is_fx_or_cash: bool = False
+) -> str:
+    """Return the mapped theme for symbol, separating unmapped FX/cash rows from Other."""
+    if symbol in SYMBOL_TO_THEME:
+        return SYMBOL_TO_THEME[symbol]
+    if is_fx_or_cash:
+        return FX_CASH_THEME
+    return "Other"

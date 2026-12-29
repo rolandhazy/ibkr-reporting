@@ -8,7 +8,7 @@ on:
       sample_rate:
         description: 'Portfolio sample fraction (0.0 to 1.0)'
         required: false
-        default: '0.3'
+        default: '0.5'
 
 permissions:
   contents: read
@@ -20,17 +20,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ci:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: ci
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -44,18 +50,19 @@ jobs:
         env:
           IBKR_FLEX_TOKEN: ${{ secrets.IBKR_FLEX_TOKEN }}
           IBKR_QUERY_ID: ${{ secrets.IBKR_QUERY_ID }}
+          INPUT_SAMPLE_RATE: ${{ inputs.sample_rate }}
         run: |
-          SAMPLE_RATE="${{ inputs.sample_rate || '0.3' }}"
-          python build_report_html.py --sample-rate "$SAMPLE_RATE"
+          SAMPLE_RATE="${INPUT_SAMPLE_RATE:-0.5}"
+          python build_report_html.py --sample-rate "$SAMPLE_RATE" --jitter
 
       - name: Setup GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: 'public'
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

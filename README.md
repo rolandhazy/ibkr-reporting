@@ -33,13 +33,15 @@ An automated portfolio analytics and reporting tool for **Interactive Brokers (I
 
 ```mermaid
 flowchart TD
-    A[IBKR Flex Web Service] -->|Token & Query ID| B[flex_client.py]
-    B -->|Local 24h Cache| C[parser.py]
-    D[theme_map.py] -->|Theme Attribution| C
-    C -->|Pandas DataFrame| E[report_generator.py]
-    E -->|Interactive HTML| F[public/index.html]
-    F -->|Release / Manual| G[Cloudflare Assets]
-    F -->|Dev Push / Staging| H[GitHub Pages]
+    A[IBKR Flex Web Service] -->|Token & Query ID| B[ibkr_reporting/flex_client.py]
+    B -->|Local 24h Cache| C[ibkr_reporting/parser.py]
+    D[ibkr_reporting/theme_map.py] -->|Theme Attribution| C
+    C -->|Pandas DataFrame| E[ibkr_reporting/aggregator.py]
+    E -->|Payload| F[ibkr_reporting/report_generator.py]
+    G[ibkr_reporting/assets/*] -->|HTML / CSS / JS| F
+    F -->|Standalone HTML| H[public/index.html]
+    H -->|Release / Manual| I[Cloudflare Assets]
+    H -->|Dev Push / Staging| J[GitHub Pages]
 ```
 
 ---
@@ -50,22 +52,33 @@ flowchart TD
 ibkr-reporting/
 ├── .github/
 │   └── workflows/
-│       ├── deploy.yml            # Production deployment to Cloudflare
-│       └── deploy-pages-dev.yml  # Dev preview deployment to GitHub Pages
+│       ├── deploy.yml              # Production deployment to Cloudflare
+│       ├── deploy-pages-dev.yml    # Dev preview deployment to GitHub Pages
+│       └── draft-release.yml       # Automated draft release notes on merge to main
+├── ibkr_reporting/
+│   ├── __init__.py                 # Package exports
+│   ├── cli.py                      # CLI orchestrator & pipeline entry point
+│   ├── flex_client.py              # IBKR Flex API client with polling & local caching
+│   ├── parser.py                   # XML statement parser & portfolio sampling logic
+│   ├── theme_map.py                # Ticker-to-theme mapping definitions
+│   ├── aggregator.py               # DataFrame aggregation & slice payload builder
+│   ├── report_generator.py         # Standalone HTML assembler & template injector
+│   └── assets/
+│       ├── template.html           # Dashboard HTML shell
+│       ├── styles.css              # Consolidated responsive CSS
+│       ├── selector.js             # Pure dashboard selection & KPI pipeline
+│       └── app.js                  # DOM event delegation, tables & Plotly charts
 ├── tests/
-│   ├── test_report_generator.py  # Report generation and serialization tests
-│   └── test_dashboard_selection.py # Deterministic JavaScript selector tests
-├── dashboard_behavior_contract.md # Dashboard filtering and KPI behavior contract
-├── flex_client.py                # IBKR Flex API client with polling & local caching
-├── parser.py                     # XML statement parser & portfolio sampling logic
-├── theme_map.py                  # Ticker-to-theme mapping definitions
-├── report_generator.py           # Dashboard generator & Plotly visualization engine
-├── main.py                       # CLI orchestrator & pipeline entry point
-├── build_report_html.py           # Legacy/workflow entry point wrapper
-├── wrangler.jsonc                # Cloudflare Pages/Assets configuration
-├── requirements.txt              # Production project dependencies
-├── requirements-dev.txt           # Development test dependencies
-└── .env                          # Local credentials (git-ignored)
+│   ├── test_report_generator.py    # Report generation and serialization tests
+│   ├── test_dashboard_selection.py # Deterministic JS selector & generated HTML tests
+│   └── test_time_slices.py         # Supported time slice and CLI default tests
+├── dashboard_behavior_contract.md  # Dashboard filtering and KPI behavior contract
+├── main.py                         # Root CLI entry point
+├── build_report_html.py            # Backward-compatible CLI wrapper
+├── wrangler.jsonc                  # Cloudflare Pages/Assets configuration
+├── requirements.txt                # Production project dependencies
+├── requirements-dev.txt            # Development test dependencies
+└── .env                            # Local credentials (git-ignored)
 ```
 
 ---
@@ -195,7 +208,7 @@ Development test dependencies are separate from production `requirements.txt`. T
 
 ## Customizing Themes
 
-Themes are maintained in [`theme_map.py`](theme_map.py). To add, remove, or reclassify tickers:
+Themes are maintained in [`ibkr_reporting/theme_map.py`](ibkr_reporting/theme_map.py). To add, remove, or reclassify tickers:
 
 ```python
 THEME_MAP = {

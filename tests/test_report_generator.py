@@ -6,7 +6,8 @@ import re
 import pandas as pd
 import pytest
 
-from report_generator import generate_html_report
+from ibkr_reporting.parser import parse_xml_to_df
+from ibkr_reporting.report_generator import generate_html_report
 
 
 @pytest.fixture
@@ -125,13 +126,13 @@ def test_report_serializes_all_slices_and_uses_requested_default(
         default_slice="ytd",
     )
 
-    html = output.read_text(encoding="utf-8")
-    payload = read_embedded_slices(html)
+    html_text = output.read_text(encoding="utf-8")
+    payload = read_embedded_slices(html_text)
 
     assert set(payload) == {"7d", "ytd"}
     assert payload["7d"]["period"] == "Week period"
     assert payload["ytd"]["period"] == "Year period"
-    assert "let activeTimeSlice = 'ytd';" in html
+    assert 'let activeTimeSlice = "ytd";' in html_text
 
 
 def test_invalid_default_slice_falls_back_to_first_slice(tmp_path, portfolio_df):
@@ -146,8 +147,8 @@ def test_invalid_default_slice_falls_back_to_first_slice(tmp_path, portfolio_df)
         default_slice="missing",
     )
 
-    html = output.read_text(encoding="utf-8")
-    assert "let activeTimeSlice = '7d';" in html
+    html_text = output.read_text(encoding="utf-8")
+    assert 'let activeTimeSlice = "7d";' in html_text
 
 
 def test_empty_dataframe_produces_empty_ticker_payload(tmp_path):
@@ -177,9 +178,86 @@ def test_embedded_json_escapes_script_closing_sequences(tmp_path, portfolio_df):
 
     generate_html_report(unsafe_df, output_path=str(output))
 
-    html = output.read_text(encoding="utf-8")
-    assert "<\\/script><script>alert(1)<\\/script>" in html
-    payload = read_embedded_slices(html)
+    html_text = output.read_text(encoding="utf-8")
+    assert "<\\/script><script>alert(1)<\\/script>" in html_text
+    payload = read_embedded_slices(html_text)
     assert payload["ytd"]["tickers"][0]["Description"] == (
         "</script><script>alert(1)</script>"
     )
+
+
+def test_slice_metadata_and_placeholder_tokens_are_safely_handled(
+    tmp_path, portfolio_df
+):
+    unsafe_df = portfolio_df.iloc[:1].copy()
+    unsafe_df.loc[unsafe_df.index[0], "Description"] = "/* __INJECT_APP_JS__ */"
+    output = tmp_path / "report.html"
+
+    generate_html_report(
+        {
+            "7d": {
+                "label": "<7D>",
+                "title": 'Last "7" days',
+                "period": "2026 <script>",
+                "df": unsafe_df,
+            },
+            "ytd": {
+                "label": "YTD",
+                "title": "Year's PnL",
+                "period": "Period & More",
+                "df": portfolio_df,
+            },
+        },
+        output_path=str(output),
+        default_slice="7d",
+    )
+
+    html_text = output.read_text(encoding="utf-8")
+    assert html_text.count("function bindDashboardEvents()") == 1
+    assert "__INJECT_STYLES__" not in html_text
+    assert "__INJECT_BOOTSTRAP_DATA__" not in html_text
+    assert "__INJECT_SELECTOR_JS__" not in html_text
+    assert "__SLICE_SWITCHER__" not in html_text
+    assert "__PERIOD_BADGE__" not in html_text
+    assert "__ACTIVE_ASSETS_COUNT__" not in html_text
+    assert "&lt;7D&gt;" in html_text
+    assert "Last &quot;7&quot; days" in html_text
+    assert "2026 &lt;script&gt;" in html_text
+    payload = read_embedded_slices(html_text)
+    assert payload["7d"]["tickers"][0]["Description"] == "/* __INJECT_APP_JS__ */"
+
+
+def test_aggregator_prefers_equity_description_over_earlier_option_rows(tmp_path):
+    xml = """<FlexQueryResponse><FlexStatements>
+      <FlexStatement fromDate="20260101" toDate="20261124">
+        <FIFOPerformanceSummaryUnderlying symbol="AAPL  260320C00250000" underlyingSymbol="AAPL" subCategory="C" description="AAPL 20MAR26 250 C" totalFifoPnl="-50" totalRealizedPnl="-50" totalUnrealizedPnl="0" />
+        <FIFOPerformanceSummaryUnderlying symbol="AAPL" underlyingSymbol="AAPL" subCategory="COMMON" description="Apple Inc." totalFifoPnl="150" totalRealizedPnl="0" totalUnrealizedPnl="150" />
+        <FIFOPerformanceSummaryUnderlying symbol="CAD" underlyingSymbol="" subCategory="" description="CAD" totalFifoPnl="25" totalRealizedPnl="25" totalUnrealizedPnl="0" />
+        <FIFOPerformanceSummaryUnderlying symbol="USD" underlyingSymbol="" subCategory="" description="USD" totalFifoPnl="100" totalRealizedPnl="100" totalUnrealizedPnl="0" />
+      </FlexStatement>
+    </FlexStatements></FlexQueryResponse>"""
+    df = parse_xml_to_df(xml)
+    output = tmp_path / "canonical.html"
+    generate_html_report(df, output_path=str(output))
+
+    tickers = read_embedded_slices(output.read_text(encoding="utf-8"))["ytd"]["tickers"]
+    by_sym = {t["UnderlyingSymbol"]: t for t in tickers}
+
+    assert by_sym["AAPL"]["Description"] == "Apple Inc."
+    assert by_sym["AAPL"]["TotalFifoPnl"] == 100.0
+    assert by_sym["CAD"]["Theme"] == "FX & Cash"
+    assert by_sym["USD"]["Theme"] == "FX & FI"
+
+
+def test_fallback_trade_and_open_position_apply_fx_rate_to_base():
+    xml = """<FlexQueryResponse><FlexStatements>
+      <FlexStatement fromDate="20260101" toDate="20261124">
+        <Trade symbol="AAPL" underlyingSymbol="AAPL" assetCategory="STK" description="Apple Inc." fxRateToBase="0.9" fifoPnlRealized="100" />
+        <OpenPosition symbol="AAPL  260320C00250000" underlyingSymbol="AAPL" assetCategory="OPT" putCall="C" description="AAPL Call" fxRateToBase="0.9" fifoPnlUnrealized="50" />
+      </FlexStatement>
+    </FlexStatements></FlexQueryResponse>"""
+    df = parse_xml_to_df(xml)
+    assert len(df) == 2
+    assert df["TotalRealizedPnl"].tolist() == [90.0, 0.0]
+    assert df["TotalUnrealizedPnl"].tolist() == [0.0, 45.0]
+    assert df["SubCategory"].tolist() == ["COMMON", "C"]
