@@ -10,9 +10,9 @@ The dashboard’s core filtering and selection logic is centralized in a shared 
 
 ## 2. Architecture & Data Flow
 
-1. **Fetch and cache (`flex_client.py`)**: Resolves requested time slices (`7d`, `30d`, `ytd`) and fetches Flex statements. Outside CI, it can read and write local XML caches. Failed slices are omitted rather than being silently replaced with stale data from another period.
-2. **Parse and map (`parser.py`, `theme_map.py`)**: Parses Flex statement metadata and performance summaries, with a fallback to trade and open-position records. It removes broker `Total` rows, maps underlying symbols to themes, and can apply portfolio sampling.
-3. **Aggregate and render (`report_generator.py`)**: Groups ticker summaries by time slice and theme, prepares PnL and active-status fields, embeds the data into an HTML/CSS/JavaScript template, and writes the static dashboard to `public/index.html`.
+1. **Fetch and cache (`ibkr_reporting/flex_client.py`)**: Resolves requested time slices (`7d`, `30d`, `ytd`) and fetches Flex statements. Outside CI, it can read and write local XML caches. Failed slices are omitted rather than being silently replaced with stale data from another period.
+2. **Parse and map (`ibkr_reporting/parser.py`, `ibkr_reporting/theme_map.py`)**: Parses Flex statement metadata and performance summaries, with a fallback to trade and open-position records. It removes broker `Total` rows, maps underlying symbols to themes, and can apply portfolio sampling.
+3. **Aggregate and render (`ibkr_reporting/aggregator.py`, `ibkr_reporting/report_generator.py`, `ibkr_reporting/assets/*`)**: Groups ticker summaries by time slice and theme, prepares PnL and active-status fields, assembles the standalone HTML/CSS/JavaScript template, and writes the static dashboard to `public/index.html`.
 4. **Deploy (`.github/workflows/`, `wrangler.jsonc`)**:
    - Pushes to `dev` can generate a sampled GitHub Pages preview.
    - Merged PRs to `main` can trigger an automated draft release.
@@ -24,12 +24,14 @@ The dashboard receives ticker-level summaries for each time slice. Its client-si
 
 | Module / Path | Purpose | Key Details |
 | :--- | :--- | :--- |
-| `main.py` | CLI orchestrator and entry point | Accepts slice, sampling, output, and seed options; coordinates fetching, parsing, and report generation. |
-| `build_report_html.py` | Backward-compatible CLI wrapper | Invokes `main.main()`. |
-| `flex_client.py` | IBKR Flex client and caching | Handles request retries, statement-generation polling, date resolution, and local XML caches. |
-| `parser.py` | XML statement parser and sampler | Parses performance summaries or fallback records, removes summary rows, assigns themes, and supports portfolio sampling. |
-| `theme_map.py` | Asset categorization | Holds the static symbol-to-theme mapping; unmapped symbols are categorized as `Other`. |
-| `report_generator.py` | Dashboard generator and client-side application | Produces the static report and contains the HTML/CSS/JavaScript for theme and ticker views, filtering, KPI summaries, table/graph modes, sorting, and display themes. |
+| `main.py`, `build_report_html.py` | Root CLI entry points | Thin wrappers invoking `ibkr_reporting.cli.main()`. |
+| `ibkr_reporting/cli.py` | CLI orchestrator | Accepts slice, sampling, output, and seed options; coordinates fetching, parsing, and report generation. |
+| `ibkr_reporting/flex_client.py` | IBKR Flex client and caching | Handles request retries, statement-generation polling, date resolution, token redaction, and local XML caches. |
+| `ibkr_reporting/parser.py` | XML statement parser and sampler | Parses performance summaries or fallback records, removes summary rows, assigns themes, and supports portfolio sampling. |
+| `ibkr_reporting/theme_map.py` | Asset categorization | Holds the static symbol-to-theme mapping; unmapped symbols are categorized as `Other`. |
+| `ibkr_reporting/aggregator.py` | Payload aggregator | Aggregates ticker-level summaries and derives active-status flags for each time slice. |
+| `ibkr_reporting/report_generator.py` | Standalone dashboard assembler | Loads HTML/CSS/JS assets and performs single-pass template injection with safe escaping. |
+| `ibkr_reporting/assets/` | Frontend assets | Separated `template.html`, `styles.css`, `selector.js`, and `app.js` compiled into a single standalone HTML file. |
 | `tests/` | Automated tests | Includes Python report-generator tests and deterministic tests of dashboard selection logic. These tests are not browser-rendering or visual-layout tests. |
 | `requirements.txt` | Production dependencies | Declares runtime Python dependencies. |
 | `requirements-dev.txt` | Development/test dependencies | Declares pytest and Playwright. The current dashboard-selection tests use JavaScript execution; the presence of Playwright does not mean rendered browser interactions are covered. |
@@ -72,8 +74,8 @@ The following summarizes the current implementation recorded in `todo.md`; consu
 
 ### Remaining groups in `todo.md`
 
-- **Table usability:** full-name hover details, column ordering, and narrow-screen metric display based on the selected sort.
-- **KPIs and summary layout:** verification of KPI behavior in theme drilldown and All tickers view, a safe sticky summary, and removal of redundant view-title badges (check the current UI before treating historical descriptions as current).
+- **Table usability:** full-name hover details for truncated content.
+- **KPIs and summary layout:** verification of KPI behavior in theme drilldown and All tickers view, and a safe sticky summary.
 - **Attribution graph:** theme/ticker attribution and a Net/Realized/Unrealized measure control.
 - **Cross-device verification:** browser checks at desktop, wide-monitor, tablet, and phone widths for toolbar, table, scrolling, sticky summary, and graph controls.
 
@@ -98,9 +100,9 @@ The following summarizes the current implementation recorded in `todo.md`; consu
 
 ### Technical Debt, Risks & Areas for Improvement
 
-1. **Monolithic report generator (`report_generator.py`)**
-   - HTML, CSS, JavaScript, serialization, and rendering are maintained together in a Python template. This makes frontend syntax checking, independent testing, and targeted changes harder.
-   - **Recommendation:** Consider extracting frontend assets or templates and adding appropriate JavaScript/CSS linting as a separate maintainability effort.
+1. **Template asset separation (completed in Phase 1)**
+   - HTML, CSS, JavaScript, data aggregation, and template assembly are separated under `ibkr_reporting/assets/` and `ibkr_reporting/aggregator.py`, while still compiling to a single standalone `public/index.html`.
+   - **Next improvement:** Add automated CSS/JS linting and offline Playwright DOM tests in CI.
 
 2. **Browser integration and visual coverage**
    - Selector tests do not verify that controls, graph updates, table scrolling, or responsive breakpoints work when rendered in a browser.

@@ -8,7 +8,7 @@ on:
       sample_rate:
         description: 'Portfolio sample fraction (0.0 to 1.0)'
         required: false
-        default: '0.3'
+        default: '0.5'
 
 permissions:
   contents: read
@@ -44,9 +44,10 @@ jobs:
         env:
           IBKR_FLEX_TOKEN: ${{ secrets.IBKR_FLEX_TOKEN }}
           IBKR_QUERY_ID: ${{ secrets.IBKR_QUERY_ID }}
+          INPUT_SAMPLE_RATE: ${{ inputs.sample_rate }}
         run: |
-          SAMPLE_RATE="${{ inputs.sample_rate || '0.3' }}"
-          python build_report_html.py --sample-rate "$SAMPLE_RATE"
+          SAMPLE_RATE="${INPUT_SAMPLE_RATE:-0.5}"
+          python build_report_html.py --sample-rate "$SAMPLE_RATE" --jitter
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5

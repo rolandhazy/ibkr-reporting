@@ -1,16 +1,24 @@
-"""Focused tests for the JavaScript dashboard selector and KPI semantics."""
+"""Focused tests for the JavaScript dashboard selector, KPI semantics, and generated UI assets."""
 
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
+import pandas as pd
 import pytest
+
+from ibkr_reporting.report_generator import generate_html_report
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "report_generator.py"
+ASSETS_DIR = ROOT / "ibkr_reporting" / "assets"
+SELECTOR_JS = ASSETS_DIR / "selector.js"
+APP_JS = ASSETS_DIR / "app.js"
+STYLES_CSS = ASSETS_DIR / "styles.css"
+TEMPLATE_HTML = ASSETS_DIR / "template.html"
 
 
 def _node_executable():
@@ -27,19 +35,9 @@ def _node_executable():
 
 
 def run_selector(tickers, *, scope, active_only=False, search_query="", threshold=None):
-    """Execute the pure selector from the report template with JSON fixture data."""
-    source = SOURCE.read_text(encoding="utf-8")
-    start = source.index("        function parseSearchQuery(query)")
-    end = source.index("        function updateKpis(selection)", start)
-    # report_generator.py is an f-string template: collapse doubled braces and
-    # backslashes so the extracted functions match the JavaScript emitted in HTML.
-    functions = (
-        source[start:end]
-        .replace("{{", "{")
-        .replace("}}", "}")
-        .replace("\\\\", "\\")
-    )
+    """Execute the pure selector module directly in Node with JSON fixture data."""
     invocation = """
+const { selectDashboardData } = require(process.argv[1]);
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const inputBefore = JSON.stringify(input.tickers);
 const result = selectDashboardData({
@@ -55,7 +53,7 @@ console.log(JSON.stringify({
 }));
 """
     completed = subprocess.run(
-        [_node_executable(), "-e", functions + invocation],
+        [_node_executable(), "-e", invocation, str(SELECTOR_JS)],
         input=json.dumps(
             {
                 "tickers": tickers,
@@ -94,6 +92,31 @@ def ticker_summaries():
             "TotalFifoPnl": 9.99, "RealizedPnl": 12.0, "UnrealizedPnl": -2.01, "IsActive": True,
         },
     ]
+
+
+@pytest.fixture
+def generated_html(tmp_path):
+    df = pd.DataFrame(
+        [
+            {
+                "Theme": "Core Tech",
+                "Symbol": "AAPL",
+                "UnderlyingSymbol": "AAPL",
+                "Description": "Apple Inc.",
+                "TotalFifoPnl": 100.0,
+                "TotalRealizedPnl": 40.0,
+                "TotalUnrealizedPnl": 60.0,
+            }
+        ]
+    )
+    output = tmp_path / "index.html"
+    generate_html_report(
+        {"7d": {"label": "7D", "title": "Last Week", "period": "7D", "df": df},
+         "ytd": {"label": "YTD", "title": "Year-to-Date", "period": "YTD", "df": df}},
+        output_path=str(output),
+        default_slice="ytd",
+    )
+    return output.read_text(encoding="utf-8")
 
 
 def test_overview_threshold_kpis_and_highlights_use_visible_theme_rows(ticker_summaries):
@@ -259,114 +282,147 @@ def test_zero_threshold_keeps_strict_comparison_semantics(ticker_summaries):
     assert lt_result["kpis"]["holdings"] == 0
 
 
-def test_threshold_mode_control_starts_unselected_without_reset_button():
-    source = SOURCE.read_text(encoding="utf-8")
-    less_button = source.index('id="pnl-threshold-mode-lt"')
-    greater_button = source.index('id="pnl-threshold-mode-gt"')
+def test_generated_dashboard_js_syntax_is_valid(generated_html, tmp_path):
+    node = _node_executable()
+    for asset in (SELECTOR_JS, APP_JS):
+        subprocess.run([node, "--check", str(asset)], check=True)
+
+    scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", generated_html, re.S)
+    assert len(scripts) == 1
+    inline_script = tmp_path / "inline_dashboard.js"
+    inline_script.write_text(scripts[0], encoding="utf-8")
+    subprocess.run([node, "--check", str(inline_script)], check=True)
+
+
+def test_threshold_mode_control_starts_unselected_without_reset_button(generated_html):
+    less_button = generated_html.index('id="pnl-threshold-mode-lt"')
+    greater_button = generated_html.index('id="pnl-threshold-mode-gt"')
     assert less_button < greater_button
-    assert 'id="pnl-threshold-mode-lt" class="threshold-mode-btn"' in source
-    assert 'id="pnl-threshold-mode-gt" class="threshold-mode-btn"' in source
-    assert source.count('aria-pressed="false"') >= 2
-    assert 'value="1000"' in source
-    assert 'let pnlThresholdMode = null;' in source
-    assert 'let pnlThresholdActive = false;' in source
-    assert 'pnlThresholdActive = true;' in source
-    assert 'if (pnlThresholdActive && pnlThresholdMode === mode)' in source
-    assert 'pnlThresholdMode = null;' in source
-    assert 'pnlThresholdActive = false;' in source
-    assert 'if (!pnlThresholdActive || !pnlThresholdMode || !amountInput) return null;' in source
-    assert 'pnl-threshold-control:not(.enabled) .toolbar-number-input' in source
-    assert 'id="pnl-threshold-clear"' not in source
-    assert 'clearPnlThreshold' not in source
-    assert '<select id="pnl-threshold-mode"' not in source
-
-def test_show_all_toggle_uses_portfolio_scope_and_removes_total_row():
-    source = SOURCE.read_text(encoding="utf-8")
-    assert "let showAllTickers = false;" in source
-    assert "function toggleShowAllTickers()" in source
-    assert "showAllTickers = !showAllTickers;" in source
-    assert "const scope = showAllTickers" in source
-    assert "? {{ type: 'portfolio' }}" in source
-    assert 'id="show-all-tickers-btn"' in source
-    assert 'onclick="drillUpToThemes()"' in source
-    assert "button.textContent = showAllTickers ?" not in source
-    assert "function syncShowAllTickersButton()" not in source
-    assert "showAllButton.style.display = scope.type === 'portfolio' ? 'none' : 'inline-flex';" in source
-    assert "drillDownToTotalPortfolio" not in source
-    assert "<span>Total Portfolio</span>" not in source
-    assert "Total Portfolio Drilldown" not in source
+    assert generated_html.count('aria-pressed="false"') >= 2
+    assert 'value="1000"' in generated_html
+    assert "let pnlThresholdMode = null;" in generated_html
+    assert "let pnlThresholdActive = false;" in generated_html
+    assert "pnl-threshold-control:not(.enabled) .toolbar-number-input" in generated_html
+    assert 'id="pnl-threshold-clear"' not in generated_html
+    assert "clearPnlThreshold" not in generated_html
+    assert '<select id="pnl-threshold-mode"' not in generated_html
 
 
-def test_header_uses_compact_navigation_and_places_view_switcher_with_global_controls():
-    source = SOURCE.read_text(encoding="utf-8")
-    assert "← Themes" in source
-    assert "<span>Themes</span>" in source
-    assert 'onclick="toggleShowAllTickers()">All tickers</button>' in source
-    assert 'id="view-pnl-pill"' not in source
-    assert 'id="view-count-pill"' not in source
-    theme_toggle = source.index('id="theme-toggle-btn"')
-    view_switcher = source.index('class="view-switcher"')
-    card_header = source.index('class="card-header"')
+def test_show_all_toggle_uses_portfolio_scope_and_removes_total_row(generated_html):
+    assert "let showAllTickers = false;" in generated_html
+    assert "function toggleShowAllTickers()" in generated_html
+    assert "{ type: 'portfolio' }" in generated_html
+    assert 'id="show-all-tickers-btn"' in generated_html
+    assert "drillDownToTotalPortfolio" not in generated_html
+    assert "<span>Total Portfolio</span>" not in generated_html
+    assert "Total Portfolio Drilldown" not in generated_html
+    assert 'id="table-foot"' not in generated_html
+
+
+def test_header_uses_compact_navigation_and_places_view_switcher_with_global_controls(generated_html):
+    assert "← Themes" in generated_html
+    assert "<span>Themes</span>" in generated_html
+    assert ">All tickers</button>" in generated_html
+    assert 'id="view-pnl-pill"' not in generated_html
+    assert 'id="view-count-pill"' not in generated_html
+    theme_toggle = generated_html.index('id="theme-toggle-btn"')
+    view_switcher = generated_html.index('class="view-switcher"')
+    card_header = generated_html.index('class="card-header"')
     assert theme_toggle < view_switcher < card_header
-    assert 'class="view-btn-label">Table</span>' in source
-    assert 'class="view-btn-label">Graph</span>' in source
-    assert 'aria-label="Switch to Table View"' in source
-    assert 'aria-label="Switch to Graph View"' in source
-    assert '.view-btn-label {{\n                display: none;' in source
+    assert 'class="view-btn-label">Table</span>' in generated_html
+    assert 'class="view-btn-label">Graph</span>' in generated_html
+    assert 'aria-label="Switch to Table View"' in generated_html
+    assert 'aria-label="Switch to Graph View"' in generated_html
 
 
-def test_mobile_toolbar_places_search_and_compact_controls_as_requested():
-    source = SOURCE.read_text(encoding="utf-8")
-    card_header_start = source.index('<!-- Card Header: Breadcrumbs / Title -->')
-    card_header_end = source.index('<!-- Toolbar: PnL threshold, sorting & performer highlights -->')
-    card_header = source[card_header_start:card_header_end]
+def test_uses_delegated_event_handlers_without_inline_onclick(generated_html):
+    assert "onclick=" not in generated_html
+    assert "oninput=" not in generated_html
+    assert "onchange=" not in generated_html
+    assert "function bindDashboardEvents()" in generated_html
+    assert 'data-drill-theme="' in generated_html
+
+
+def test_mobile_toolbar_and_responsive_controls_present_in_generated_html(generated_html):
+    card_header_start = generated_html.index("<!-- Card Header: Breadcrumbs / Title -->")
+    card_header_end = generated_html.index("<!-- Toolbar: PnL threshold, sorting & performer highlights -->")
+    card_header = generated_html[card_header_start:card_header_end]
     assert 'class="ticker-search-box card-search-box"' in card_header
     assert 'id="ticker-search"' in card_header
-    assert 'id="pnl-threshold-label">|Net|</span>' in source
-    assert 'id="pnl-threshold-label">Show |Net|' not in source
-    assert '.display-controls {{' in source
-    assert 'grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);' in source
-    assert 'grid-column: 2;' in source
-    assert 'grid-template-columns: repeat(2, minmax(0, 1fr));' in source
-    assert 'class="performer-label">Best:' in source
-    assert 'class="performer-label">Worst:' in source
+    assert 'id="pnl-threshold-label">|Net|</span>' in generated_html
+    assert 'id="sort-mobile-select"' in generated_html
+    assert 'id="sort-direction-btn"' in generated_html
+    assert '<span class="sort-label">Metric:</span>' in generated_html
+    assert 'id="graph-split-btn"' in generated_html
+    assert 'id="graph-measure-group"' not in generated_html
+    assert 'class="performer-highlights"' in generated_html
+    assert "Best:" in generated_html
+    assert "Worst:" in generated_html
+    assert STYLES_CSS.read_text(encoding="utf-8").count("@media (max-width: 640px)") == 1
 
 
-def test_mobile_sort_control_shows_metric_and_separate_direction_toggle():
-    source = SOURCE.read_text(encoding="utf-8")
-    assert 'id="sort-mobile-select"' in source
-    assert 'aria-label="Sort metric"' in source
-    assert 'id="sort-direction-btn"' in source
-    assert 'onclick="toggleSortDirection()"' in source
-    assert 'function setSortMetric(col)' in source
-    assert 'function toggleSortDirection()' in source
-    assert "mobileSelect.value = sortColumn;" in source
-    assert "directionButton.textContent = ascending ? '▲' : '▼';" in source
-    assert '.sort-btn-group {{\n                display: none;' in source
-    assert '.sort-mobile-control {{\n                display: inline-flex;' in source
+def test_monetary_display_rounds_to_whole_euros_across_dashboard_views(generated_html):
+    assert "Math.round(Math.abs(numericValue))" in generated_html
+    assert "function roundEuroValue(val)" in generated_html
+    assert "dataToChart.map(t => roundEuroValue(t.TotalFifoPnl))" in generated_html
+    assert "function formatCurrency(val)" in generated_html
+    assert "formatEuroAmount(row.RealizedPnl)" in generated_html
+    assert "formatEuroAmount(row.UnrealizedPnl)" in generated_html
+    assert "%{x:,.0f}" in generated_html
+    assert "%{x:,.2f}" not in generated_html
 
 
-def test_mobile_header_fits_global_controls_and_search_shares_card_header_row():
-    source = SOURCE.read_text(encoding="utf-8")
-    assert ".header-controls {{\n                display: flex;\n                flex-wrap: nowrap;" in source
-    assert ".slice-switcher {{\n                flex: 1 1 auto;" in source
-    assert ".display-controls {{ margin-left: 0; gap: 3px; }}" in source
-    assert "grid-template-columns: max-content minmax(0, 1fr);" in source
-    assert ".card-search-box {{\n                grid-row: auto;" in source
-    assert "font-size: clamp(11px, 3.8vw, 16px) !important;" in source
-    assert ".filter-toggle-pill > span:nth-child(2) {{ display: none; }}" in source
-    assert "padding: 16px 20px;" in source
-
-
-def test_monetary_display_rounds_to_whole_euros_across_dashboard_views():
-    source = SOURCE.read_text(encoding="utf-8")
-    assert "Math.round(Math.abs(numericValue))" in source
-    assert "function roundEuroValue(val)" in source
-    assert "dataToChart.map(t => roundEuroValue(t.TotalFifoPnl))" in source
-    assert "function formatCurrency(val)" in source
-    assert "formatEuroAmount(row.RealizedPnl)" in source
-    assert "formatEuroAmount(row.UnrealizedPnl)" in source
-    assert "formatEuroAmount(t.RealizedPnl)" in source
-    assert "formatEuroAmount(t.UnrealizedPnl)" in source
-    assert "%{{x:,.0f}}" in source
-    assert "%{{x:,.2f}}" not in source
+def test_euro_formatting_avoids_negative_zero_and_normalizes_minus_sign():
+    node = _node_executable()
+    script = """
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync(process.argv[1], 'utf8');
+const ctx = {
+    TIME_SLICES: {},
+    activeTimeSlice: 'ytd',
+    window: { addEventListener: () => {} },
+    document: { addEventListener: () => {}, querySelector: () => null },
+    requestAnimationFrame: () => {},
+    console,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    Map,
+};
+vm.createContext(ctx);
+vm.runInContext(code, ctx);
+console.log(JSON.stringify({
+    negTinyUnsigned: ctx.formatEuroAmount(-0.4, false),
+    negTinySigned: ctx.formatCurrency(-0.4),
+    negUnsigned: ctx.formatEuroAmount(-1234.4, false),
+    negSigned: ctx.formatCurrency(-1234.4),
+    posUnsigned: ctx.formatEuroAmount(1234.4, false),
+    posSigned: ctx.formatCurrency(1234.4),
+    negTinyRounded: ctx.roundEuroValue(-0.4),
+    ratioHtmlNegTiny: ctx.renderRatioBar(-0.2, -0.2, -0.4),
+    ratioHtmlNegLarge: ctx.renderRatioBar(-1000, -234, -1234),
+}));
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(APP_JS)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["negTinyUnsigned"] == "€0"
+    assert out["negTinySigned"] == "+€0"
+    assert out["negUnsigned"] == "-€1,234"
+    assert out["negSigned"] == "-€1,234"
+    assert out["posUnsigned"] == "€1,234"
+    assert out["posSigned"] == "+€1,234"
+    assert out["negTinyRounded"] == 0
+    assert "-€0" not in out["ratioHtmlNegTiny"]
+    assert "€-0" not in out["ratioHtmlNegTiny"]
+    assert "€0" in out["ratioHtmlNegTiny"]
+    assert "-€1,234" in out["ratioHtmlNegLarge"]

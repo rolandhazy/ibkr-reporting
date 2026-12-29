@@ -1,6 +1,7 @@
 """IBKR Flex Web Service client and local file caching."""
 
 import os
+import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
@@ -14,6 +15,7 @@ IBKR_FLEX_TOKEN = os.getenv("IBKR_FLEX_TOKEN")
 IBKR_QUERY_ID = os.getenv("IBKR_QUERY_ID")
 CACHE_FILE = "flex_report_cache.xml"
 CACHE_MAX_AGE_SECONDS = 86400  # 1 day
+CACHE_DATE_RECHECK_SECONDS = 3600  # 1 hour cooldown on prior-day check (e.g. market holidays)
 
 REQUEST_TIMEOUT = (10.0, 30.0)  # (connect_timeout, read_timeout)
 MAX_SEND_RETRIES = 3
@@ -42,6 +44,11 @@ TIME_SLICE_CONFIG = {
 }
 
 
+def _redact_url_tokens(text: object) -> str:
+    """Mask Flex Web Service token query parameters in log and error messages."""
+    return re.sub(r"([?&]t=)[^&\s'\"]+", r"\1***", str(text))
+
+
 def get_last_business_day(ref_date: datetime | None = None) -> str:
     """Return YYYYMMDD string for the last completed business day."""
     d = (ref_date or datetime.now()) - timedelta(days=1)
@@ -62,17 +69,22 @@ def _send_request_with_retry(url: str, headers: dict) -> requests.Response:
                 )
                 time.sleep(wait_time)
                 continue
-            res.raise_for_status()
+            try:
+                res.raise_for_status()
+            except requests.exceptions.HTTPError as e:
+                raise requests.exceptions.HTTPError(
+                    _redact_url_tokens(e), response=e.response
+                ) from None
             return res
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             if attempt < MAX_SEND_RETRIES:
                 wait_time = 2.0 * attempt
                 print(
-                    f"Network error ({e}). Retrying initial request ({attempt}/{MAX_SEND_RETRIES}) in {wait_time}s..."
+                    f"Network error ({_redact_url_tokens(e)}). Retrying initial request ({attempt}/{MAX_SEND_RETRIES}) in {wait_time}s..."
                 )
                 time.sleep(wait_time)
             else:
-                raise
+                raise type(e)(_redact_url_tokens(e)) from None
     raise RuntimeError("Failed to send Flex request after multiple retries.")
 
 
@@ -141,7 +153,7 @@ def fetch_flex_report(
             )
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             print(
-                f"Network error on polling attempt {attempt}/{MAX_POLL_ATTEMPTS}: {e}. Retrying..."
+                f"Network error on polling attempt {attempt}/{MAX_POLL_ATTEMPTS}: {_redact_url_tokens(e)}. Retrying..."
             )
             continue
 
@@ -181,6 +193,21 @@ def fetch_flex_report(
     raise TimeoutError("IBKR Flex Statement generation timed out.")
 
 
+def _extract_cached_to_date(cache_file: str) -> str | None:
+    """Return YYYYMMDD toDate attribute from a cached Flex XML statement, or None."""
+    try:
+        root = ET.parse(cache_file).getroot()
+        stmt = root.find(".//FlexStatement")
+        if stmt is None:
+            return None
+        raw_to = (stmt.get("toDate") or "").strip()
+        if len(raw_to) == 8 and raw_to.isdigit():
+            return raw_to
+    except (ET.ParseError, OSError, AttributeError):
+        return None
+    return None
+
+
 def get_flex_report(
     cache_file: str = CACHE_FILE,
     max_age_seconds: int = CACHE_MAX_AGE_SECONDS,
@@ -188,21 +215,34 @@ def get_flex_report(
     to_date: str | None = None,
     period_days: int | None = None,
 ) -> str:
-    """Get Flex report, using local cache if available and < max_age_seconds when not in CI."""
+    """Get Flex report, using local cache if available and fresh when not in CI."""
     is_ci = os.getenv("CI") == "true" or os.getenv("GITHUB_ACTIONS") == "true"
 
     if not is_ci and os.path.exists(cache_file):
         file_age = time.time() - os.path.getmtime(cache_file)
-        if file_age < max_age_seconds:
+        cached_to_date = _extract_cached_to_date(cache_file) if to_date else None
+        date_stale = bool(
+            to_date
+            and cached_to_date
+            and cached_to_date < to_date
+            and file_age >= CACHE_DATE_RECHECK_SECONDS
+        )
+        if file_age < max_age_seconds and not date_stale:
             hours_old = file_age / 3600
+            date_note = f", toDate={cached_to_date}" if cached_to_date else ""
             print(
-                f"Using local cached Flex report: {cache_file} ({hours_old:.1f} hours old)"
+                f"Using local cached Flex report: {cache_file} ({hours_old:.1f} hours old{date_note})"
             )
             with open(cache_file, "r", encoding="utf-8") as f:
                 return f.read()
-        print(
-            f"Local cache expired ({file_age / 3600:.1f} hours old > {max_age_seconds / 3600:.0f}h). Fetching fresh statement..."
-        )
+        if date_stale:
+            print(
+                f"Local cache {cache_file} has toDate={cached_to_date} < expected {to_date}. Fetching fresh statement..."
+            )
+        else:
+            print(
+                f"Local cache expired ({file_age / 3600:.1f} hours old > {max_age_seconds / 3600:.0f}h). Fetching fresh statement..."
+            )
 
     try:
         xml_data = fetch_flex_report(
@@ -214,7 +254,7 @@ def get_flex_report(
         # If fetch fails but we have an existing cache file (even expired), use it as fallback
         if not is_ci and os.path.exists(cache_file):
             print(
-                f"Warning: Fetch failed ({e}). Falling back to existing cache {cache_file}..."
+                f"Warning: Fetch failed ({_redact_url_tokens(e)}). Falling back to existing cache {cache_file}..."
             )
             with open(cache_file, "r", encoding="utf-8") as f:
                 return f.read()
@@ -280,7 +320,7 @@ def get_time_slice_reports(
             # main.py only renders slices that resolved successfully, so the dashboard
             # simply shows no tab for a missing slice.
             print(
-                f"Error fetching slice '{slice_key}': {e}. Omitting this slice from the report."
+                f"Error fetching slice '{slice_key}': {_redact_url_tokens(e)}. Omitting this slice from the report."
             )
 
         # Add brief pause between sequential IBKR requests to avoid rate limits
