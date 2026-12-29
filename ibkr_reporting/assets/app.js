@@ -26,7 +26,7 @@ function switchTimeSlice(sliceKey) {
 
 // Application State
 let currentMode = 'table';         // 'table' | 'graph'
-let currentGraphMeasure = 'net';   // 'net' | 'realized' | 'unrealized' | 'all'
+let graphSplitMode = false;        // false (single active metric) | true (Realized/Unrealized/Net split)
 let drilldownTheme = null;         // null (All Themes) | string (Theme Name)
 let showAllTickers = false;        // Toggle between grouped themes and all ticker rows
 let tickerSearchQuery = '';        // Active search filter for tickers
@@ -78,32 +78,35 @@ function updateSortControls() {
         directionButton.setAttribute('aria-label', `Change sort direction; currently ${ascending ? 'ascending' : 'descending'}`);
         directionButton.title = `Reverse sort direction (currently ${ascending ? 'ascending' : 'descending'})`;
     }
+    updateGraphSplitControls();
 }
 
-function updateGraphMeasureControls() {
-    document.querySelectorAll('.graph-measure-btn[data-measure]').forEach(btn => {
-        const isActive = btn.dataset.measure === currentGraphMeasure;
-        btn.classList.toggle('active', isActive);
-        btn.setAttribute('aria-selected', String(isActive));
-    });
+function updateGraphSplitControls() {
+    const splitBtn = document.getElementById('graph-split-btn');
+    if (splitBtn) {
+        splitBtn.classList.toggle('active', graphSplitMode);
+        splitBtn.setAttribute('aria-pressed', String(graphSplitMode));
+    }
     const legendItems = document.getElementById('graph-legend-items');
     if (legendItems) {
-        legendItems.hidden = currentGraphMeasure !== 'all';
+        legendItems.hidden = !graphSplitMode;
+    }
+    const sortNote = document.getElementById('graph-sort-note');
+    if (sortNote) {
+        const metricLabel = {
+            pnl: 'Net PnL',
+            realized: 'Realized',
+            unrealized: 'Unrealized'
+        }[sortColumn] || 'Net PnL';
+        const arrow = sortDirection === 'asc' ? '▲' : '▼';
+        sortNote.textContent = `Ordered by ${metricLabel} ${arrow}`;
+        sortNote.hidden = !graphSplitMode;
     }
 }
 
-function setGraphMeasure(measure) {
-    if (!['net', 'realized', 'unrealized', 'all'].includes(measure)) return;
-    currentGraphMeasure = measure;
-    if (measure !== 'all') {
-        const targetSort = measure === 'net' ? 'pnl' : measure;
-        if (sortColumn !== targetSort) {
-            sortColumn = targetSort;
-            sortDirection = 'desc';
-            updateSortControls();
-        }
-    }
-    updateGraphMeasureControls();
+function toggleGraphSplit() {
+    graphSplitMode = !graphSplitMode;
+    updateGraphSplitControls();
     if (currentMode === 'graph') {
         renderDashboard();
     }
@@ -603,7 +606,7 @@ function renderPnlBarChart(container, rows, options) {
     let traces = [];
     let barmode = 'relative';
 
-    if (currentGraphMeasure === 'all') {
+    if (graphSplitMode) {
         const hoverPrefix = includeDescription ? '<b>%{y}</b> (%{customdata})' : '%{y}';
         const traceRealized = {
             x: realized,
@@ -652,10 +655,10 @@ function renderPnlBarChart(container, rows, options) {
     } else {
         barmode = 'group';
         const measureConfig = {
-            net: { label: 'Net PnL', values: net, pos: '#10b981', neg: '#f43f5e' },
+            pnl: { label: 'Net PnL', values: net, pos: '#10b981', neg: '#f43f5e' },
             realized: { label: 'Realized PnL', values: realized, pos: '#16a34a', neg: '#dc2626' },
             unrealized: { label: 'Unrealized PnL', values: unrealized, pos: '#4ade80', neg: '#f87171' }
-        }[currentGraphMeasure];
+        }[sortColumn] || { label: 'Net PnL', values: net, pos: '#10b981', neg: '#f43f5e' };
         const totalAbs = measureConfig.values.reduce((acc, v) => acc + Math.abs(v), 0);
         const singleCustomdata = measureConfig.values.map((val, idx) => {
             const share = totalAbs > 0 ? `${((Math.abs(val) / totalAbs) * 100).toFixed(1)}%` : '0.0%';
@@ -946,12 +949,9 @@ function bindDashboardEvents() {
         sortDirBtn.addEventListener('click', toggleSortDirection);
     }
 
-    const graphMeasureGroup = document.getElementById('graph-measure-group');
-    if (graphMeasureGroup) {
-        graphMeasureGroup.addEventListener('click', (e) => {
-            const btn = e.target.closest('.graph-measure-btn[data-measure]');
-            if (btn) setGraphMeasure(btn.dataset.measure);
-        });
+    const graphSplitBtn = document.getElementById('graph-split-btn');
+    if (graphSplitBtn) {
+        graphSplitBtn.addEventListener('click', toggleGraphSplit);
     }
 
     const mainTable = document.getElementById('main-table');
@@ -1007,7 +1007,7 @@ if (window.ResizeObserver) {
 window.addEventListener('DOMContentLoaded', () => {
     try {
         bindDashboardEvents();
-        updateGraphMeasureControls();
+        updateGraphSplitControls();
         initThemeMode();
         refreshDataAndViews();
     } catch (error) {

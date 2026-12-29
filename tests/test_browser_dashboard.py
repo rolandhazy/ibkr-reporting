@@ -167,37 +167,48 @@ def test_browser_kpis_tooltips_and_drilldown_flow(browser_instance, report_url):
         context.close()
 
 
-def test_browser_graph_view_and_measure_control(browser_instance, report_url):
+def test_browser_graph_view_and_metric_split_control(browser_instance, report_url):
     context, page = _open_offline_page(browser_instance, report_url, 1280, 800)
     try:
         page.locator("#view-btn-graph").click()
         assert page.locator("#graph-view-container").is_visible()
-        assert page.locator("#graph-measure-net").evaluate("el => el.classList.contains('active')")
+        assert page.locator("#graph-measure-group").count() == 0
+        assert page.locator("#sort-btn-pnl").evaluate("el => el.classList.contains('active')")
+        assert page.locator("#graph-split-btn").get_attribute("aria-pressed") == "false"
         assert page.locator("#graph-legend-items").is_hidden()
+        assert page.locator("#graph-sort-note").is_hidden()
 
         renders = page.evaluate("window.__plotlyRenders")
         assert len(renders) == 1
         assert [t["name"] for t in renders[-1]["traces"] if t.get("name")] == ["Net PnL"]
 
-        page.locator("#graph-measure-realized").click()
+        page.locator("#sort-btn-realized").click()
         assert page.locator("#sort-btn-realized").evaluate("el => el.classList.contains('active')")
         renders = page.evaluate("window.__plotlyRenders")
         assert [t["name"] for t in renders[-1]["traces"] if t.get("name")] == ["Realized PnL"]
 
-        page.locator("#graph-measure-unrealized").click()
+        page.locator("#sort-btn-unrealized").click()
         renders = page.evaluate("window.__plotlyRenders")
         assert [t["name"] for t in renders[-1]["traces"] if t.get("name")] == ["Unrealized PnL"]
 
-        page.locator("#graph-measure-all").click()
+        page.locator("#graph-split-btn").click()
+        assert page.locator("#graph-split-btn").get_attribute("aria-pressed") == "true"
         assert page.locator("#graph-legend-items").is_visible()
+        assert page.locator("#graph-sort-note").inner_text() == "Ordered by Unrealized ▼"
         renders = page.evaluate("window.__plotlyRenders")
         trace_names = [t["name"] for t in renders[-1]["traces"] if t.get("name")]
         assert trace_names == ["Realized PnL", "Unrealized PnL", "Net PnL"]
 
-        # Verify graph updates cleanly in All tickers scope too.
-        page.locator("#graph-measure-net").click()
+        # Reversing direction updates the Split sort-order indicator in place.
+        page.locator("#sort-btn-unrealized").click()
+        assert page.locator("#graph-sort-note").inner_text() == "Ordered by Unrealized ▲"
+
+        # Verify turning Split off returns to unified Metric bars across All tickers scope.
+        page.locator("#graph-split-btn").click()
+        page.locator("#sort-btn-pnl").click()
         page.locator("#show-all-tickers-btn").click()
         renders = page.evaluate("window.__plotlyRenders")
+        assert [t["name"] for t in renders[-1]["traces"] if t.get("name")] == ["Net PnL"]
         y_values = renders[-1]["traces"][0]["y"]
         assert "NVDA" in y_values
         assert "USD.HUF" in y_values
@@ -259,22 +270,26 @@ def test_browser_cross_device_layout_and_header_kpis(browser_instance, report_ur
             # Clean break: KPI row sits fully below the controls row.
             assert metrics["kpiTop"] >= metrics["controlsBottom"] - 1
 
-        # 2. Switch to Graph view at the same viewport and verify measure group stays within bounds.
+        # 2. Switch to Graph view at the same viewport and verify Split toggle + legend fit cleanly.
         page.evaluate("window.scrollTo(0, 0)")
         page.locator("#view-btn-graph").click()
+        page.locator("#graph-split-btn").click()
         graph_bounds = page.evaluate(
             """() => {
-                const group = document.getElementById('graph-measure-group').getBoundingClientRect();
+                const splitBtn = document.getElementById('graph-split-btn').getBoundingClientRect();
+                const legend = document.getElementById('graph-legend-items').getBoundingClientRect();
                 return {
                     scrollWidth: document.documentElement.scrollWidth,
                     innerWidth: window.innerWidth,
-                    groupLeft: group.left,
-                    groupRight: group.right
+                    splitLeft: splitBtn.left,
+                    splitRight: splitBtn.right,
+                    legendLeft: legend.left,
+                    legendRight: legend.right
                 };
             }"""
         )
         assert graph_bounds["scrollWidth"] <= graph_bounds["innerWidth"], f"Graph overflow on {label}"
-        assert graph_bounds["groupLeft"] >= 0
-        assert graph_bounds["groupRight"] <= graph_bounds["innerWidth"]
+        assert graph_bounds["splitLeft"] >= 0 and graph_bounds["splitRight"] <= graph_bounds["innerWidth"]
+        assert graph_bounds["legendLeft"] >= 0 and graph_bounds["legendRight"] <= graph_bounds["innerWidth"]
     finally:
         context.close()

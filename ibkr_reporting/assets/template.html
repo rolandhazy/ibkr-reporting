@@ -118,22 +118,22 @@
                         <input id="pnl-threshold-amount" class="toolbar-number-input" type="number" min="0" step="0.01" inputmode="decimal" value="1000" aria-label="Absolute Net PnL threshold amount in euros (EUR); choose a comparison to enable filtering">
                     </div>
 
-                    <!-- Global Sort Control (operates across Table and Graph views) -->
-                    <div class="sort-control" title="Sort themes and tickers by metric">
-                        <span class="sort-label">Sort:</span>
-                        <div class="sort-btn-group" role="tablist">
-                            <button id="sort-btn-pnl" class="sort-pill-btn active" type="button" data-sort="pnl" title="Sort by Net FIFO PnL">
+                    <!-- Global Metric Control (sorts Table and selects Graph bar measure) -->
+                    <div class="sort-control" title="Select active PnL metric for table sorting and graph display">
+                        <span class="sort-label">Metric:</span>
+                        <div class="sort-btn-group" role="tablist" aria-label="Active PnL metric">
+                            <button id="sort-btn-pnl" class="sort-pill-btn active" type="button" data-sort="pnl" title="Sort and chart by Net FIFO PnL">
                                 <span class="sort-full-label">Net PnL</span><span class="sort-short-label">Net</span> <span id="sort-icon-pnl" class="sort-arrow">▼</span>
                             </button>
-                            <button id="sort-btn-realized" class="sort-pill-btn" type="button" data-sort="realized" title="Sort by Realized PnL">
+                            <button id="sort-btn-realized" class="sort-pill-btn" type="button" data-sort="realized" title="Sort and chart by Realized PnL">
                                 <span class="sort-full-label">Realized</span><span class="sort-short-label">Real</span> <span id="sort-icon-realized" class="sort-arrow"></span>
                             </button>
-                            <button id="sort-btn-unrealized" class="sort-pill-btn" type="button" data-sort="unrealized" title="Sort by Unrealized PnL">
+                            <button id="sort-btn-unrealized" class="sort-pill-btn" type="button" data-sort="unrealized" title="Sort and chart by Unrealized PnL">
                                 <span class="sort-full-label">Unrealized</span><span class="sort-short-label">Unreal</span> <span id="sort-icon-unrealized" class="sort-arrow"></span>
                             </button>
                         </div>
-                        <div class="sort-mobile-control" aria-label="Sort options">
-                            <select id="sort-mobile-select" class="sort-mobile-select" aria-label="Sort metric">
+                        <div class="sort-mobile-control" aria-label="Metric and sort order">
+                            <select id="sort-mobile-select" class="sort-mobile-select" aria-label="Active PnL metric">
                                 <option value="pnl">Net PnL</option>
                                 <option value="realized">Realized</option>
                                 <option value="unrealized">Unrealized</option>
@@ -167,20 +167,16 @@
                         <span>💡 Tip: Tap any theme name or bar to drill down</span>
                     </div>
                     <div class="chart-controls-right">
-                        <div class="graph-measure-control" title="Choose PnL measure displayed in the attribution graph">
-                            <span class="sort-label">Measure:</span>
-                            <div id="graph-measure-group" class="graph-measure-group" role="tablist" aria-label="Graph measure">
-                                <button id="graph-measure-net" class="graph-measure-btn active" type="button" data-measure="net" role="tab" aria-selected="true">Net PnL</button>
-                                <button id="graph-measure-realized" class="graph-measure-btn" type="button" data-measure="realized" role="tab" aria-selected="false">Realized</button>
-                                <button id="graph-measure-unrealized" class="graph-measure-btn" type="button" data-measure="unrealized" role="tab" aria-selected="false">Unrealized</button>
-                                <button id="graph-measure-all" class="graph-measure-btn" type="button" data-measure="all" role="tab" aria-selected="false">Breakdown</button>
-                            </div>
-                        </div>
+                        <span class="graph-sort-note" id="graph-sort-note" hidden></span>
                         <div class="legend-items" id="graph-legend-items" hidden>
                             <span class="legend-item"><span class="legend-swatch realized-swatch"></span> Realized</span>
                             <span class="legend-item"><span class="legend-swatch unrealized-swatch"></span> Unrealized</span>
                             <span class="legend-item"><span class="legend-diamond">◆</span> Net PnL</span>
                         </div>
+                        <button id="graph-split-btn" class="graph-split-btn" type="button" aria-pressed="false" title="Show Realized and Unrealized breakdown alongside Net PnL diamond">
+                            <span class="split-dot" aria-hidden="true"></span>
+                            <span>Split</span>
+                        </button>
                     </div>
                 </div>
                 <div class="chart-wrapper">

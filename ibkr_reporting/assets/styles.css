@@ -1033,45 +1033,57 @@ tbody td {
     margin-left: auto;
 }
 
-.graph-measure-control {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.graph-measure-group {
-    display: inline-flex;
-    background: var(--input-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 2px;
-    gap: 2px;
-}
-
-.graph-measure-btn {
-    padding: 3px 8px;
+.graph-sort-note {
     font-size: 11px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: transparent;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    font-family: var(--font-main);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
     white-space: nowrap;
 }
 
-.graph-measure-btn:hover {
-    color: var(--text-primary);
-    background: var(--ratio-track-bg);
+.graph-sort-note[hidden] {
+    display: none !important;
 }
 
-.graph-measure-btn.active {
-    background: var(--border-color);
+.graph-split-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--input-bg);
+    color: var(--text-secondary);
+    font-family: var(--font-main);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.graph-split-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--text-muted);
+}
+
+.graph-split-btn .split-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: all 0.15s ease;
+}
+
+.graph-split-btn.active {
+    background: var(--ticker-pill-bg);
+    border-color: var(--color-accent);
     color: var(--color-accent);
     font-weight: 700;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.graph-split-btn.active .split-dot {
+    background: var(--color-accent);
+    box-shadow: 0 0 6px var(--color-accent);
 }
 
 .legend-item {
@@ -1483,12 +1495,16 @@ tbody td {
     }
     .chart-controls-right {
         width: 100%;
-        justify-content: space-between;
+        justify-content: flex-end;
         margin-left: 0;
-        gap: 6px;
+        gap: 6px 10px;
     }
-    .graph-measure-btn {
-        padding: 3px 6px;
+    .graph-sort-note {
+        font-size: 10px;
+        margin-right: auto;
+    }
+    .graph-split-btn {
+        padding: 3px 8px;
         font-size: 10px;
     }
 }

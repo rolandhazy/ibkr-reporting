@@ -43,8 +43,5 @@
 
 ### Cross-device verification
 
-- [x] Verify the toolbar, table, scrolling, header KPI placement, and graph controls in a browser at desktop, wide-monitor, tablet, and phone widths.
-
-### Open
-
-- [ ] Unify table Sort and graph Measure into a single metric control (pending decision).
+- [x] Verify the toolbar, table, scrolling, header KPI placement, and unified Metric / Split graph controls in a browser at desktop, wide-monitor, tablet, and phone widths.
+- [x] Unify table Sort and graph Measure into a single Metric control plus a graph-only Split toggle.

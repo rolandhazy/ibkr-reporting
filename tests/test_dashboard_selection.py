@@ -352,6 +352,9 @@ def test_mobile_toolbar_and_responsive_controls_present_in_generated_html(genera
     assert 'id="pnl-threshold-label">|Net|</span>' in generated_html
     assert 'id="sort-mobile-select"' in generated_html
     assert 'id="sort-direction-btn"' in generated_html
+    assert '<span class="sort-label">Metric:</span>' in generated_html
+    assert 'id="graph-split-btn"' in generated_html
+    assert 'id="graph-measure-group"' not in generated_html
     assert 'class="performer-highlights"' in generated_html
     assert "Best:" in generated_html
     assert "Worst:" in generated_html
