@@ -80,3 +80,68 @@ def test_upsert_draft_release_patches_matching_draft_or_posts_new(monkeypatch):
     draft_release.upsert_draft_release("owner/repo", "tok", "v1.6.0", "main", "Title 2", "Body 2")
     assert [c["method"] for c in calls] == ["GET", "POST"]
     assert calls[1]["url"].endswith("/releases")
+
+
+def test_build_release_notes_falls_back_on_pr_review_body_without_subsections():
+    pr_body = """## Summary
+- **Sampling (`0e865d1`):** Added whole-underlying sampling and jitter.
+
+## Verification
+- `.venv/bin/pytest -v -m "not browser"` -> 42 passed
+
+## Notes
+- Adjust the PR title before merging.
+"""
+    summary = draft_release.classify_commits([
+        "0e865d1 feat: add underlying sampling and PnL jitter",
+        "fbd94df ci: upgrade GitHub Actions to Node 24",
+    ])
+    _, body = draft_release.build_release_notes("v1.4.0", "feat: sampling", pr_body, summary)
+    assert "## Summary" not in body
+    assert "## Verification" not in body
+    assert "## Notes" not in body
+    assert "### 🚀 Features & Enhancements" in body
+    assert "- **Add underlying sampling and PnL jitter** (`0e865d1`)" in body
+    assert "### ⚙️ Maintenance & Chores" in body
+    assert "- Upgrade GitHub Actions to Node 24 (`fbd94df`)" in body
+
+
+def test_build_release_notes_keeps_release_subsections_and_strips_noise_sections():
+    pr_body = """## What's New in v1.4.0
+
+### ⚙️ Changes
+- **Remove `1d` time slice**: Drop `1d` from defaults and CLI config.
+
+### 🧪 Testing & Docs
+- Add slice tests and update README docs for the current supported range.
+
+## Verification
+- `pytest` passed locally.
+
+## Commits
+- abc1234 something internal
+"""
+    summary = draft_release.classify_commits(["abc1234 chore: fallback"])
+    _, body = draft_release.build_release_notes("v1.4.0", "feat: cleanup", pr_body, summary)
+    assert body.count("## What's New in v1.4.0") == 1
+    assert "### ⚙️ Changes" in body
+    assert "### 🧪 Testing & Docs" in body
+    assert "## Verification" not in body
+    assert "## Commits" not in body
+    assert "abc1234" not in body
+
+
+def test_build_release_notes_ignores_headings_inside_code_fences():
+    pr_body = """## Summary
+- Some PR description that is definitely longer than fifty characters overall.
+
+```markdown
+### Fake Heading Inside Code Block
+- not a real release section
+```
+"""
+    summary = draft_release.classify_commits(["1234567 fix: tighten parser"])
+    _, body = draft_release.build_release_notes("v1.4.1", "fix: parser", pr_body, summary)
+    assert "Fake Heading Inside Code Block" not in body
+    assert "### 🐛 Bug Fixes" in body
+    assert "- Tighten parser (`1234567`)" in body
