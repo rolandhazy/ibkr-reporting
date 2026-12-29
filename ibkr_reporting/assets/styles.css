@@ -26,7 +26,6 @@
     --ticker-pill-text: #38bdf8;
     --table-hover-bg: rgba(56, 189, 248, 0.06);
     --table-active-bg: rgba(56, 189, 248, 0.12);
-    --sticky-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
     --font-main: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 }
@@ -59,7 +58,6 @@
     --ticker-pill-text: #0284c7;
     --table-hover-bg: rgba(2, 132, 199, 0.05);
     --table-active-bg: rgba(2, 132, 199, 0.10);
-    --sticky-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
 }
 
 * {
@@ -262,25 +260,16 @@ body {
     border-color: var(--color-accent);
 }
 
-/* KPI Strip (Sticky Top-Level Summary) */
+/* KPI Strip (top line, alongside header controls) */
 .kpi-strip {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(4, auto);
     gap: 14px 22px;
-    width: 100%;
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: 10px;
     padding: 12px 20px;
     align-items: center;
-    margin-bottom: 12px;
-}
-
-.kpi-strip.sticky-summary {
-    position: sticky;
-    top: 8px;
-    z-index: 40;
-    box-shadow: var(--sticky-shadow);
 }
 
 .kpi-item {
@@ -1176,7 +1165,9 @@ tbody td {
     .header {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: "brand controls";
+        grid-template-areas:
+            "brand controls"
+            "kpi kpi";
         gap: 8px 10px;
         align-items: center;
         min-width: 0;
@@ -1185,12 +1176,16 @@ tbody td {
         grid-area: brand;
         min-width: 0;
     }
+    .header-right {
+        display: contents;
+    }
     .header-controls {
         grid-area: controls;
         justify-self: end;
         min-width: 0;
     }
     .kpi-strip {
+        grid-area: kpi;
         width: 100%;
         min-width: 0;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1242,11 +1237,9 @@ tbody td {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "brand"
-            "controls";
+            "controls"
+            "kpi";
         align-items: stretch;
-    }
-    .kpi-strip.sticky-summary {
-        top: 6px;
     }
     .header-controls {
         display: flex;

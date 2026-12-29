@@ -24,6 +24,7 @@
                 <!-- __PERIOD_BADGE__ -->
             </div>
 
+            <div class="header-right">
             <!-- Global Action Controls -->
             <div class="header-controls">
                 <!-- Time Slice Segmented Switcher -->
@@ -59,10 +60,9 @@
                     </div>
                 </div>
             </div>
-        </header>
 
-        <!-- Sticky Top-Level Summary KPI Strip -->
-        <section class="kpi-strip sticky-summary" id="kpi-strip" aria-label="Portfolio KPI Summary">
+            <!-- Top-Level Summary KPI Strip (same line as controls on desktop, own row on phone) -->
+            <section class="kpi-strip" id="kpi-strip" aria-label="Portfolio KPI Summary">
             <div class="kpi-item">
                 <span class="kpi-label">Net FIFO PnL</span>
                 <span class="kpi-val" id="kpi-net-pnl">—</span>
@@ -82,7 +82,9 @@
             <div id="kpi-error" class="kpi-error" role="alert" aria-live="assertive" hidden>
                 Report data could not be initialized. Please reload the report.
             </div>
-        </section>
+            </section>
+            </div>
+        </header>
 
         <!-- Unified Single-View Dashboard Container -->
         <main class="card" id="dashboard-card">

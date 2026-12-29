@@ -214,49 +214,52 @@ def test_browser_graph_view_and_measure_control(browser_instance, report_url):
         ("phone", 390, 844),
     ],
 )
-def test_browser_cross_device_layout_and_sticky_summary(browser_instance, report_url, label, width, height):
+def test_browser_cross_device_layout_and_header_kpis(browser_instance, report_url, label, width, height):
     context, page = _open_offline_page(browser_instance, report_url, width, height)
     try:
-        # 1. No horizontal overflow in Table view and sticky bar stays above card when unscrolled.
+        # 1. No horizontal overflow; KPI strip lives in the header, above the card.
+        #    Desktop: KPIs share the top line with header controls. Phone: KPIs wrap to their own row.
         metrics = page.evaluate(
             """() => {
-                const kpi = document.getElementById('kpi-strip').getBoundingClientRect();
+                const kpiEl = document.getElementById('kpi-strip');
+                const kpi = kpiEl.getBoundingClientRect();
+                const controls = document.querySelector('.header-controls').getBoundingClientRect();
                 const card = document.getElementById('dashboard-card').getBoundingClientRect();
+                const items = [...kpiEl.querySelectorAll('.kpi-item')].map(el => el.getBoundingClientRect());
                 const tableWrap = document.getElementById('table-view-container');
                 return {
                     scrollWidth: document.documentElement.scrollWidth,
                     innerWidth: window.innerWidth,
                     scrollHeight: document.documentElement.scrollHeight,
                     innerHeight: window.innerHeight,
+                    inHeader: !!kpiEl.closest('header'),
+                    kpiTop: kpi.top,
                     kpiBottom: kpi.bottom,
+                    kpiLeft: kpi.left,
+                    kpiRight: kpi.right,
+                    controlsTop: controls.top,
+                    controlsBottom: controls.bottom,
+                    itemTops: items.map(r => Math.round(r.top)),
                     cardTop: card.top,
                     tableOverflowY: getComputedStyle(tableWrap).overflowY
                 };
             }"""
         )
         assert metrics["scrollWidth"] <= metrics["innerWidth"], f"Horizontal overflow on {label}"
+        assert metrics["inHeader"], "KPI strip must live inside the header"
         assert metrics["kpiBottom"] <= metrics["cardTop"] + 1
         assert metrics["tableOverflowY"] == "visible"
+        assert metrics["kpiLeft"] >= 0 and metrics["kpiRight"] <= metrics["innerWidth"]
+        # All 4 KPI tiles stay on one row at every viewport (no ragged 3+1 wrap).
+        assert len(set(metrics["itemTops"])) == 1, f"KPI tiles wrapped on {label}: {metrics['itemTops']}"
+        if width > 960:
+            # Same top line as the header controls (vertical overlap).
+            assert metrics["kpiTop"] < metrics["controlsBottom"] and metrics["kpiBottom"] > metrics["controlsTop"]
+        else:
+            # Clean break: KPI row sits fully below the controls row.
+            assert metrics["kpiTop"] >= metrics["controlsBottom"] - 1
 
-        # 2. Scroll the page down and confirm KPI summary stays pinned cleanly inside viewport.
-        if metrics["scrollHeight"] > metrics["innerHeight"] + 50:
-            page.evaluate("window.scrollTo(0, 400)")
-            scrolled = page.evaluate(
-                """() => {
-                    const kpi = document.getElementById('kpi-strip').getBoundingClientRect();
-                    return {
-                        scrollY: window.scrollY,
-                        kpiTop: kpi.top,
-                        kpiBottom: kpi.bottom,
-                        innerHeight: window.innerHeight
-                    };
-                }"""
-            )
-            assert scrolled["scrollY"] > 0
-            assert 0 <= scrolled["kpiTop"] <= 24
-            assert scrolled["kpiBottom"] < scrolled["innerHeight"]
-
-        # 3. Switch to Graph view at the same viewport and verify measure group stays within bounds.
+        # 2. Switch to Graph view at the same viewport and verify measure group stays within bounds.
         page.evaluate("window.scrollTo(0, 0)")
         page.locator("#view-btn-graph").click()
         graph_bounds = page.evaluate(

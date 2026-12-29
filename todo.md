@@ -34,7 +34,7 @@
 ### KPIs and summary layout
 
 - [x] Verify that the top KPI summaries update correctly during theme drilldown and all-tickers view.
-- [x] Make the top-level summary stay visible while scrolling, without reintroducing table/header overlap or preventing page scrolling.
+- [~] ~~Make the top-level summary stay visible while scrolling~~ — dropped: KPIs moved back into the header top line (wraps to its own row on phone) per preference; not sticky.
 
 ### Attribution graph
 
@@ -43,4 +43,8 @@
 
 ### Cross-device verification
 
-- [x] Verify the toolbar, table, scrolling, sticky summary, and graph controls in a browser at desktop, wide-monitor, tablet, and phone widths.
+- [x] Verify the toolbar, table, scrolling, header KPI placement, and graph controls in a browser at desktop, wide-monitor, tablet, and phone widths.
+
+### Open
+
+- [ ] Unify table Sort and graph Measure into a single metric control (pending decision).
